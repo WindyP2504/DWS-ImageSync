@@ -11,7 +11,7 @@ BEGIN
         FilePath      NVARCHAR(400)  NOT NULL,   -- full local path when registered
         FileName      NVARCHAR(260)  NOT NULL,
         DwsIp         VARCHAR(45)    NOT NULL,   -- FTP folder name (DWS IP)
-        DeviceName    VARCHAR(40)    NOT NULL,   -- e.g. SND1, from appsettings Devices
+        DeviceName    VARCHAR(40)    NOT NULL,   -- e.g. DWSA1, from appsettings Devices
         FolderDate    DATE           NOT NULL,   -- yyyy-MM-dd folder written by WCS-FTP-DWS
         FileSize      BIGINT         NOT NULL,
         FileWriteTime DATETIME2(3)   NOT NULL,   -- local LastWriteTime, checked again before delete

@@ -121,7 +121,7 @@ namespace DwsImageSync
                          .GroupBy(d => ObjectKeyBuilder.Sanitize(d.Value.Name.Trim()), StringComparer.OrdinalIgnoreCase)
                          .Where(g => g.Count() > 1))
                 errors.Add("Devices: name \"" + group.Key + "\" is used by " + string.Join(", ", group.Select(d => d.Key)) +
-                           "; give each DWS IP its own Name (e.g. SND1, SND2).");
+                           "; give each DWS IP its own Name (e.g. DWSA1, DWSA2).");
             if (Log.RetentionDays < 1) errors.Add("Log.RetentionDays must be >= 1.");
             if (Log.SummaryIntervalSeconds < 5) errors.Add("Log.SummaryIntervalSeconds must be >= 5.");
 
@@ -162,11 +162,11 @@ namespace DwsImageSync
 
     public sealed class DeviceSettings
     {
-        /// <summary>Name used in S3 keys and logs, e.g. SND1.</summary>
+        /// <summary>Name used in S3 keys and logs, e.g. DWSA1.</summary>
         public string Name { get; set; }
         /// <summary>
         /// Optional: only match WCS rows whose DWS_CODE equals this value. Leave null when
-        /// several DWS report the same code (e.g. both SND1 and SND2 send SND100 to the PLC).
+        /// several DWS report the same code (e.g. both DWSA1 and DWSA2 send DWSA100 to the PLC).
         /// </summary>
         public string TrackDwsCode { get; set; }
     }

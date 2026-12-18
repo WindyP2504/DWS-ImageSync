@@ -22,9 +22,9 @@ Object key trên S3:
 
 | Loại | Key |
 |---|---|
-| Ghép được | `SND1/2026/12/18/<TrackId>_00402XG270032_160093715993-7F18_20261218005828.jpg` |
-| Không ghép được | `unmatched/SND1/2026/12/18/<tên file>` |
-| Ảnh cụt | `corrupt/SND1/2026/12/18/<tên file>` |
+| Ghép được | `DWSA1/2026/12/18/<TrackId>_00402XG270032_160093715993-7F18_20261218005828.jpg` |
+| Không ghép được | `unmatched/DWSA1/2026/12/18/<tên file>` |
+| Ảnh cụt | `corrupt/DWSA1/2026/12/18/<tên file>` |
 
 Ký tự ngoài `A-Z a-z 0-9 . _ -` (ví dụ `+`) được đổi thành `_`. Tên file gốc vẫn lưu trong DB.
 
@@ -40,7 +40,7 @@ Ký tự ngoài `A-Z a-z 0-9 . _ -` (ví dụ `+`) được đổi thành `_`. T
    - `ImageRoot`: thư mục Root của WCS-FTP-DWS.
    - `ConnectionString`: DB WCS.
    - `S3.Bucket`: bucket (thử: `kv2-images-test`).
-   - `Devices`: IP DWS → tên thư mục trên S3, mỗi IP một tên khác nhau (`192.168.100.30` → `SND1`, `192.168.100.31` → `SND2`). Hai DWS đều gửi mã `SND100` cho PLC nên `TrackDwsCode` để `null`; ảnh được ghép theo barcode + thời gian.
+   - `Devices`: IP DWS → tên thư mục trên S3, mỗi IP một tên khác nhau (`192.168.100.30` → `DWSA1`, `192.168.100.31` → `DWSA2`). Hai DWS đều gửi mã `DWSA100` cho PLC nên `TrackDwsCode` để `null`; ảnh được ghép theo barcode + thời gian.
 4. **Khóa S3** (mã hóa DPAPI theo máy, file `s3-secret.dat`, không bao giờ commit):
    ```powershell
    C:\DwsImageSync\DwsImageSync.exe set-secret --from-file C:\path\SecretKey.txt

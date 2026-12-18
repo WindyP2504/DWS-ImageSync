@@ -7,9 +7,9 @@ namespace DwsImageSync
 {
     /// <summary>
     /// S3 object keys:
-    ///   matched:   [prefix/]SND1/2026/12/18/&lt;TrackId&gt;_&lt;original name&gt;
-    ///   unmatched: [prefix/]unmatched/SND1/2026/12/18/&lt;original name&gt;
-    ///   corrupt:   [prefix/]corrupt/SND1/2026/12/18/&lt;original name&gt;
+    ///   matched:   [prefix/]DWSA1/2026/12/18/&lt;TrackId&gt;_&lt;original name&gt;
+    ///   unmatched: [prefix/]unmatched/DWSA1/2026/12/18/&lt;original name&gt;
+    ///   corrupt:   [prefix/]corrupt/DWSA1/2026/12/18/&lt;original name&gt;
     /// Characters outside A-Z a-z 0-9 . _ - become '_' so the links need no special encoding
     /// ('+' between barcodes would otherwise be read as a space by some clients).
     /// </summary>

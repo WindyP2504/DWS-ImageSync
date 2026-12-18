@@ -82,17 +82,17 @@ namespace DwsImageSync.Tests
         {
             var day = new DateTime(2026, 12, 18);
             string name = "00402XG270032+160093715993-7F18_20261218005828.jpg";
-            Assert.Equal("SND1/2026/12/18/9876_00402XG270032_160093715993-7F18_20261218005828.jpg",
-                ObjectKeyBuilder.Build("", MatchKind.Matched, "SND1", day, 9876, name), "matched key");
-            Assert.Equal("kv2/unmatched/SND1/2026/12/18/NOREAD_20261218005828.jpg",
-                ObjectKeyBuilder.Build("/kv2/", MatchKind.Unmatched, "SND1", day, null, "NOREAD_20261218005828.jpg"), "unmatched key with prefix");
-            Assert.True(ObjectKeyBuilder.Build("", MatchKind.Corrupt, "SND1", day, null, name).StartsWith("corrupt/SND1/2026/12/18/"), "corrupt key");
-            Assert.Equal("https://s3-north1.viettelidc.com.vn/kv2-images-test/SND1/2026/12/18/a.jpg",
-                ObjectKeyBuilder.Url("https://s3-north1.viettelidc.com.vn/kv2-images-test/", "SND1/2026/12/18/a.jpg"), "url");
+            Assert.Equal("DWSA1/2026/12/18/9876_00402XG270032_160093715993-7F18_20261218005828.jpg",
+                ObjectKeyBuilder.Build("", MatchKind.Matched, "DWSA1", day, 9876, name), "matched key");
+            Assert.Equal("kv2/unmatched/DWSA1/2026/12/18/NOREAD_20261218005828.jpg",
+                ObjectKeyBuilder.Build("/kv2/", MatchKind.Unmatched, "DWSA1", day, null, "NOREAD_20261218005828.jpg"), "unmatched key with prefix");
+            Assert.True(ObjectKeyBuilder.Build("", MatchKind.Corrupt, "DWSA1", day, null, name).StartsWith("corrupt/DWSA1/2026/12/18/"), "corrupt key");
+            Assert.Equal("https://s3-north1.viettelidc.com.vn/kv2-images-test/DWSA1/2026/12/18/a.jpg",
+                ObjectKeyBuilder.Url("https://s3-north1.viettelidc.com.vn/kv2-images-test/", "DWSA1/2026/12/18/a.jpg"), "url");
             Assert.Equal("a_b_c", ObjectKeyBuilder.Sanitize("a+b c"), "sanitize");
 
             bool threw = false;
-            try { ObjectKeyBuilder.Build("", MatchKind.Pending, "SND1", day, null, name); }
+            try { ObjectKeyBuilder.Build("", MatchKind.Pending, "DWSA1", day, null, name); }
             catch (ArgumentException) { threw = true; }
             Assert.True(threw, "pending images have no key");
         }
@@ -116,15 +116,15 @@ namespace DwsImageSync.Tests
             string path = Path.Combine(TestPaths.RepoRoot, "config", "appsettings.json");
             AppSettings s = AppSettings.Load(path);
             Assert.Equal("kv2-images-test", s.S3.Bucket, "bucket from config");
-            Assert.Equal("SND1", s.DeviceFor("192.168.100.30").Name, "device mapping");
-            Assert.Equal("SND2", s.DeviceFor("192.168.100.31").Name, "second DWS mapping");
+            Assert.Equal("DWSA1", s.DeviceFor("192.168.100.30").Name, "device mapping");
+            Assert.Equal("DWSA2", s.DeviceFor("192.168.100.31").Name, "second DWS mapping");
 
-            s.Devices["192.168.100.31"].Name = "snd1";
+            s.Devices["192.168.100.31"].Name = "dwsa1";
             bool duplicate = false;
             try { s.Validate(); }
             catch (InvalidOperationException ex) { duplicate = ex.Message.Contains("192.168.100.30, 192.168.100.31"); }
             Assert.True(duplicate, "two IPs with the same device name rejected");
-            s.Devices["192.168.100.31"].Name = "SND2";
+            s.Devices["192.168.100.31"].Name = "DWSA2";
             Assert.Equal("IP-10-0-0-9", s.DeviceFor("10.0.0.9").Name, "unknown device name");
             Assert.Equal("https://s3-north1.viettelidc.com.vn/kv2-images-test", s.S3.LinkBase(), "default link base");
 

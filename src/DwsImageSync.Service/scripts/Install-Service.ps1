@@ -21,6 +21,9 @@ $executablePath = Join-Path $applicationDirectory 'DwsImageSync.exe'
 if (-not (Test-Path -LiteralPath $executablePath -PathType Leaf)) {
     throw "Run the copy of this script in the deployment folder: $executablePath"
 }
+if (Get-ScheduledTask -TaskName $serviceName -ErrorAction SilentlyContinue) {
+    throw "Scheduled task $serviceName exists. Run Uninstall-Task.ps1 first (use either the task or the service)."
+}
 if (Get-Service -Name $serviceName -ErrorAction SilentlyContinue) {
     throw "Service $serviceName already exists. Run Uninstall-Service.ps1 first."
 }

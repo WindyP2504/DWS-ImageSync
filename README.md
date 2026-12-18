@@ -33,25 +33,120 @@ Ký tự ngoài `A-Z a-z 0-9 . _ -` (ví dụ `+`) được đổi thành `_`. T
 
 **An toàn khi xóa**: chỉ xóa khi DB đã ghi `Uploaded` sau khi S3 xác nhận đúng size/MD5. Upload lỗi → retry 10s, 30s, 1m, 2m, 5m, 10m, 30m…; quá `Upload.MaxRetries` → `Failed`, **không xóa**. Mất mạng / SQL lỗi / tắt máy giữa chừng → chạy lại tiếp tục từ DB.
 
-## Cài đặt trên máy chạy thật
+## Triển khai trên server thật
 
-1. **SQL**: chạy `sql/01_DWS_IMAGE_SYNC.sql` trong DB WCS (chỉ tạo bảng mới `dbo.DWS_IMAGE_SYNC`, không sửa bảng WCS). Tùy chọn: `sql/02_OPTIONAL_WCS_TRACK_INDEXES.sql` nếu `WCS_TRACK_HIS` lớn (chạy giờ bảo trì).
-2. **Build**: `.\Build.ps1 -RunTests -Deploy C:\DwsImageSync`
-3. **Cấu hình** `C:\DwsImageSync\appsettings.json`:
-   - `ImageRoot`: thư mục Root của WCS-FTP-DWS.
-   - `ConnectionString`: DB WCS.
-   - `S3.Bucket`: bucket (thử: `kv2-images-test`).
-   - `Devices`: IP DWS → tên thư mục trên S3, mỗi IP một tên khác nhau (`192.168.100.30` → `DWSA1`, `192.168.100.31` → `DWSA2`). Hai DWS đều gửi mã `SND100` cho PLC nên `TrackDwsCode` để `null`; ảnh được ghép theo barcode + thời gian.
-4. **Khóa S3** (mã hóa DPAPI theo máy, file `s3-secret.dat`, không bao giờ commit):
-   ```powershell
-   C:\DwsImageSync\DwsImageSync.exe set-secret --from-file C:\path\SecretKey.txt
-   ```
-   Sau đó có thể xóa `SecretKey.txt`.
-5. **Kiểm tra** (không thay đổi gì): `DwsImageSync.exe check`
-6. **Chạy thử không upload/không xóa**: `DwsImageSync.exe dry-run --from 2026-09-18 --to 2026-09-18` → CSV báo cáo ghép kiện. Nếu cột DeltaSeconds lệch đều (ví dụ đồng hồ DWS chậm), chỉnh `Matching.DwsClockOffsetSeconds`.
-7. **Chạy trong cửa sổ**: `DwsImageSync.exe console` (Ctrl+C để dừng).
-8. **Cài service** (Administrator): `C:\DwsImageSync\scripts\Install-Service.ps1 [-Credential (Get-Credential)]`, rồi `Start-Service DwsImageSync`.
-   Tài khoản service cần: quyền đọc/xóa thư mục ảnh, login SQL (đọc bảng WCS, đọc/ghi `DWS_IMAGE_SYNC`), Internet.
+Các lệnh bên dưới chạy trong PowerShell trên **server**. Thư mục cài mẫu là `C:\DwsImageSync`; DB mẫu là `KV2_WCS` trên `.\SQLEXPRESS` (giống `App.config` của WCS). Đổi lại nếu server khác.
+
+### 0. Chuẩn bị
+- Server có .NET Framework 4.8, ra được Internet tới `https://s3-north1.viettelidc.com.vn` (cổng 443) và tới WSS (`172.17.43.36:9800`).
+- Biết thư mục ảnh thật của WCS-FTP-DWS: là ô **Root** trên giao diện WCS-FTP-DWS (mặc định `<thư mục WCS-FTP-DWS.exe>\DWS-Images`). Trong đó phải có các thư mục `192.168.100.30`, `192.168.100.31`, mỗi thư mục có các thư mục ngày `yyyy-MM-dd`.
+- Có file `SecretKey.txt` (khóa S3). Không gửi file này qua chat/email, không đưa vào git.
+
+### 1. Build gói cài (trên máy dev)
+```powershell
+.\Build.ps1 -Configuration Release -RunTests -Deploy E:\deploy\DwsImageSync
+```
+Copy cả thư mục `E:\deploy\DwsImageSync` sang server thành `C:\DwsImageSync`. Gói gồm `DwsImageSync.exe`, các DLL, `appsettings.json`, `sql\`, `scripts\`.
+
+### 2. Backup DB WCS
+Service tạo bảng mới và **chuyển kiện từ `WCS_TRACK` sang `WCS_TRACK_HIS`**, nên backup trước:
+```powershell
+sqlcmd -S .\SQLEXPRESS -E -Q "BACKUP DATABASE [KV2_WCS] TO DISK = N'C:\Program Files\Microsoft SQL Server\MSSQL16.SQLEXPRESS\MSSQL\Backup\KV2_WCS_before_DwsImageSync.bak' WITH COPY_ONLY, INIT, CHECKSUM"
+```
+(Đường dẫn backup là thư mục Backup của instance; với SQL bản khác, đổi `MSSQL16.SQLEXPRESS` cho đúng.)
+
+### 3. Sửa SQL
+Chạy lần lượt (bằng `sqlcmd` hoặc mở file trong SSMS và Execute trên DB WCS). Các script chạy lại nhiều lần không sao.
+
+| Script | Bắt buộc | Tác dụng |
+|---|---|---|
+| `sql\01_DWS_IMAGE_SYNC.sql` | Có | Tạo bảng `dbo.DWS_IMAGE_SYNC` và index. Không sửa cấu trúc bảng WCS. |
+| `sql\02_OPTIONAL_WCS_TRACK_INDEXES.sql` | Nên | Index `CREATE_TIME` trên `WCS_TRACK` và `WCS_TRACK_HIS` (ghép ảnh và job chuyển kiện nhanh hơn). Bảng HIS lớn thì chạy ngoài giờ cao điểm. |
+| `sql\03_SERVICE_PERMISSIONS.sql` | Khi cần | Cấp quyền SQL cho tài khoản chạy service. Bỏ qua nếu tài khoản đó đã là sysadmin/db_owner. Sửa `@Login` trong file trước khi chạy. |
+
+```powershell
+sqlcmd -S .\SQLEXPRESS -d KV2_WCS -E -b -i C:\DwsImageSync\sql\01_DWS_IMAGE_SYNC.sql
+```
+```powershell
+sqlcmd -S .\SQLEXPRESS -d KV2_WCS -E -b -i C:\DwsImageSync\sql\02_OPTIONAL_WCS_TRACK_INDEXES.sql
+```
+```powershell
+sqlcmd -S .\SQLEXPRESS -d KV2_WCS -E -b -i C:\DwsImageSync\sql\03_SERVICE_PERMISSIONS.sql
+```
+
+Quyền service cần: đọc/ghi/xóa `DWS_IMAGE_SYNC`; đọc, sửa, xóa `WCS_TRACK`; đọc, thêm `WCS_TRACK_HIS` và `ALTER` (để giữ nguyên Id khi chuyển, `IDENTITY_INSERT`); đọc `WCS_PARCEL_FRAME`.
+
+Khi tự gõ câu `UPDATE`/`DELETE` trên `DWS_IMAGE_SYNC` bằng `sqlcmd`, thêm tham số `-I` (bảng có filtered index, cần `QUOTED_IDENTIFIER ON`).
+
+### 4. Lưu khóa S3
+Khóa được mã hóa theo **từng máy** (DPAPI), nên phải chạy trên chính server; không copy `s3-secret.dat` từ máy khác.
+```powershell
+C:\DwsImageSync\DwsImageSync.exe set-secret --from-file C:\path\SecretKey.txt
+```
+Xong thì xóa `SecretKey.txt`.
+
+### 5. Sửa `C:\DwsImageSync\appsettings.json`
+
+| Khóa | Giá trị trong gói | Cần làm |
+|---|---|---|
+| `ImageRoot` | `C:\WCS-FTP-DWS\DWS-Images` | **Bắt buộc sửa** thành ô Root của WCS-FTP-DWS. |
+| `ConnectionString` | `.\SQLEXPRESS`, DB `KV2_WCS` | Sửa nếu DB WCS ở chỗ khác. |
+| `Devices` | `.30` → `DWSA1`, `.31` → `DWSA2` | Tên khóa phải trùng tên thư mục IP thật. Mọi thư mục cùng cấp đều bị coi là thiết bị (thư mục lạ lên S3 thành `IP-...`), nên dọn thư mục thừa trong Root trước. |
+| `S3.Bucket` | `kv2-images-test` | Đổi sang bucket chính thức khi có. |
+| `S3.KeyPrefix` | `""` | Đặt `"test/"` nếu muốn lần chạy đầu tách riêng trên bucket. |
+| `S3.ObjectAcl` | `""` (private) | `public-read` nếu WSS cần mở link không cần khóa (hiện link private trả 403). |
+| `Wms.Mode` | `None` | `Measurement` để gửi API-2 cho WSS. Xem lưu ý bên dưới. |
+| `Upload.BackfillFromDate` | `null` (mọi ngày) | Ví dụ `"2026-12-01"` để đẩy ảnh cũ dần dần, lùi ngày sau. |
+| `Upload.BackfillWindow` | `""` (cả ngày) | Ví dụ `"22:00-06:00"` để chỉ đẩy ảnh cũ ban đêm. |
+| `Upload.BackfillMaxMBps` | `0` | Giới hạn băng thông ảnh cũ, ví dụ `2`. |
+| `Archive.StaleTrackHours` | `24` | Lần đầu chạy sẽ chuyển **toàn bộ kiện cũ hơn 24 giờ** đang nằm trong `WCS_TRACK` sang HIS. Đặt `0` nếu chưa muốn. |
+
+Lưu ý `Wms.Mode = None`: ảnh vẫn lên S3 và kiện vẫn được chuyển sang HIS, nhưng **WSS không nhận được gì và sau này cũng không gửi bù**. Chỉ để `None` khi chủ động không gửi WSS; nếu đã thống nhất API-2 với WSS thì bật `Measurement` ngay từ đầu.
+
+### 6. Kiểm tra (không thay đổi dữ liệu)
+```powershell
+C:\DwsImageSync\DwsImageSync.exe check
+```
+Tất cả dòng phải `[OK]`. Đối chiếu danh sách `DWS <IP> -> <tên>` với thư mục thật.
+
+### 7. Chạy thử ghép ảnh (không upload, không xóa)
+```powershell
+C:\DwsImageSync\DwsImageSync.exe dry-run --from 2026-12-17 --to 2026-12-18
+```
+Mở file CSV kết quả: tỉ lệ Matched phải cao. Nếu cột `DeltaSeconds` lệch đều một phía (đồng hồ DWS lệch), chỉnh `Matching.DwsClockOffsetSeconds`.
+
+### 8. Chạy thử trong cửa sổ 15 phút
+```powershell
+C:\DwsImageSync\DwsImageSync.exe console --run-for 900
+```
+Trong lúc chạy:
+- Log `C:\DwsImageSync\logs\yyyy-MM-dd.log`: mỗi ảnh có `UPLOAD`, (`WMS` nếu bật), `ARCHIVE`.
+- Chạy các câu trong `sql\status.sql` (hàng chờ, lỗi gần nhất).
+- Mở bucket trong CS Browser xem ảnh mới.
+- Thư mục ảnh vơi dần; WCS vẫn chia bình thường.
+
+### 9. Cài Windows Service
+Mở PowerShell **Run as Administrator**:
+```powershell
+C:\DwsImageSync\scripts\Install-Service.ps1
+```
+```powershell
+Start-Service DwsImageSync
+```
+Mặc định service chạy bằng LocalSystem (`@Login = NT AUTHORITY\SYSTEM` ở bước 3). Muốn chạy bằng tài khoản khác: `Install-Service.ps1 -Credential (Get-Credential)`; tài khoản đó cần quyền đọc/xóa thư mục ảnh và quyền SQL ở bước 3. Service khởi động tự động (delayed) cùng Windows và tự chạy lại khi lỗi.
+
+Kiểm tra:
+```powershell
+Get-Service DwsImageSync
+```
+và xem log như bước 8.
+
+### 10. Vận hành
+- Đổi cấu hình: sửa `appsettings.json` rồi `Restart-Service DwsImageSync`.
+- Cập nhật bản mới: build lại như bước 1, `Stop-Service DwsImageSync`, chép đè file vào `C:\DwsImageSync` **trừ** `appsettings.json` và `s3-secret.dat` (hoặc chạy `Build.ps1 -Deploy C:\DwsImageSync` nếu build ngay trên server), rồi `Start-Service DwsImageSync`.
+- Dừng khẩn: `Stop-Service DwsImageSync`. Ảnh chưa upload vẫn nằm trên đĩa; chạy lại sẽ xử lý tiếp, không trùng.
+- Gỡ: `C:\DwsImageSync\scripts\Uninstall-Service.ps1` (Administrator). Log, cấu hình, khóa và bảng SQL được giữ lại.
+- Kiện đã chuyển sang HIS giữ nguyên Id và các cột; nếu cần quay lại hoàn toàn, khôi phục bản backup ở bước 2.
 
 ## Theo dõi
 

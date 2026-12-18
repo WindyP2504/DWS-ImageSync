@@ -4,9 +4,10 @@
   Registers DwsImageSync as a Windows Service (automatic, delayed start, restart on failure).
 
 .PARAMETER Credential
-  Windows account for the service. It needs: read/delete on the image folder, a SQL login
-  with read on WCS tables and read/write on dbo.DWS_IMAGE_SYNC, and Internet access.
-  Omit to run as LocalSystem (then grant SQL access to NT AUTHORITY\SYSTEM).
+  Windows account for the service. It needs: read/delete on the image folder, Internet access,
+  and the SQL rights granted by sql\03_SERVICE_PERMISSIONS.sql (DWS_IMAGE_SYNC read/write,
+  WCS_TRACK -> WCS_TRACK_HIS move).
+  Omit to run as LocalSystem (then run that script with @Login = NT AUTHORITY\SYSTEM).
 #>
 param(
     [System.Management.Automation.PSCredential]$Credential

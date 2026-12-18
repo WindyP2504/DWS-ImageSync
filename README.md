@@ -12,6 +12,7 @@ Root/<IP DWS>/<yyyy-MM-dd>/<barcode1>+<barcode2>_<yyyyMMddHHmmss>.jpg
    │            CREATE_TIME trong ±Matching.WindowSeconds
    │ Uploader : PutObject (Content-MD5) → HEAD so size + ETag → lưu ObjectKey, S3Url
    │ WMS      : POST API-2 (parcel_code, measurement_time_in_ms, weight, height, width, length, urls) → Done
+   │ Archive  : ảnh Done → chuyển kiện WCS_TRACK → WCS_TRACK_HIS (PLC không gửi CONFIRM)
    └ Cleanup  : file vẫn đúng size + LastWriteTime đã upload → xóa; thư mục ngày cũ rỗng → xóa
 ```
 
@@ -81,7 +82,23 @@ Ký tự ngoài `A-Z a-z 0-9 . _ -` (ví dụ `+`) được đổi thành `_`. T
 | `Wms.MeasurementTime` | TrackCreateTime | `TrackCreateTime` (giờ WCS nhận QUERY) hoặc `ImageCaptureTime` (giờ trong tên ảnh + `Matching.DwsClockOffsetSeconds`) |
 | `Wms.SkipBarcodes` | NOREAD, NO_READ, … | Kiện có `WCS_TRACK.BARCODE` thuộc danh sách này không được gửi |
 | `Wms.SendBackfill` | false | Gửi cả ảnh cũ (backfill) sang WSS |
+| `Archive.MoveTrackOnDone` | true | Chuyển kiện sang `WCS_TRACK_HIS` khi ảnh của nó Done |
+| `Archive.AssumeSorted` | true | Coi như đã chia: `ACTUAL_DEST = ALLOC_DEST`, `SORT_STATE = 1` (nếu đang trống) |
+| `Archive.StaleTrackHours` | 24 | Kiện quá số giờ này mà không còn ảnh đang xử lý cũng được chuyển; 0 = tắt |
+| `Archive.BatchSize` | 200 | Số kiện mỗi lần chuyển của job dự phòng |
+| `Archive.UnsentGraceSeconds` | 120 | Kiện `SEND_STATUS = 0` chỉ được chuyển sau ngần này giây kể từ `CREATE_TIME` |
 | `Wms.MaxRetries` | 30 | Hết số lần thử → Status 9 (ảnh vẫn được xóa vì đã có trên S3) |
+
+## Chuyển kiện sang WCS_TRACK_HIS
+
+PLC ở KV2 không gửi CONFIRM, nên WCS không tự chuyển kiện. DwsImageSync làm việc này:
+
+1. **Khi ảnh Done** (đã lên S3 và đã gửi WSS, hoặc không cần gửi): trong cùng transaction với việc đánh dấu Done, kiện được chuyển nếu WCS đã xong với nó (`SEND_STATUS = 1`, hoặc `SEND_STATUS = 0` đã quá `UnsentGraceSeconds`).
+2. **Job dự phòng** (mỗi `IntervalSeconds`): kiện có `CREATE_TIME` cũ hơn `StaleTrackHours`, `SEND_STATUS` 0/1 và không còn ảnh nào đang xử lý (Status 0/1/2) → chuyển theo lô `BatchSize`. Đây là các kiện không có ảnh, NoRead, ảnh hỏng, upload/WSS lỗi.
+
+Cách chuyển giống đường CONFIRM của WCS: `SEND_STATUS = 2`, copy sang `WCS_TRACK_HIS` cùng Id (IDENTITY_INSERT, đủ các cột hai bảng cùng có, gồm `DWS_CODE`), xóa khỏi `WCS_TRACK`. `SHOW_MSG` giữ nguyên. Dòng đang bị WCS khóa được bỏ qua (READPAST) và lần sau xử lý.
+
+Lần chạy đầu trên máy thật, job dự phòng sẽ chuyển dần các kiện cũ đang nằm trong `WCS_TRACK` (200 kiện mỗi lượt, lượt kế tiếp chạy ngay nếu còn). Muốn tắt: `MoveTrackOnDone = false` và `StaleTrackHours = 0`.
 
 ## Phát triển
 

@@ -74,7 +74,7 @@ namespace DwsImageSync.Tests
             Exec("INSERT INTO dbo.WCS_MEASUREMENT_UPLOAD(TrackId,Status) VALUES(" + frameTrack + ",0);");
             long hisTrack = InsertTrack("WCS_TRACK_HIS", "OLDCODE1", tOld.AddSeconds(20), null);
             InsertTrack("WCS_TRACK_HIS", "OLDCODE1", tOld.AddHours(2), null); // same code, other time: must not win
-            InsertTrack("WCS_TRACK", "FAILME", t.AddSeconds(10), null);
+            long failTrack = InsertTrack("WCS_TRACK", "FAILME", t.AddSeconds(10), null);
 
             string matched = Img(today, "00402XG270032+160093715993-7F18", t);
             string corrupt = Img(today, "CUT123", t, truncated: true);
@@ -143,6 +143,15 @@ namespace DwsImageSync.Tests
                 "measurement time = WCS_TRACK.CREATE_TIME (DATETIME rounds to ~3 ms)");
             Assert.Equal(2, Convert.ToInt32(Scalar("SELECT COUNT(*) FROM dbo.DWS_IMAGE_SYNC WHERE Status=3 AND WmsSentAt IS NOT NULL")), "sent rows Done with WmsSentAt");
 
+            // No PLC CONFIRM: the parcel moves to WCS_TRACK_HIS once its image is done.
+            Assert.Equal(0, Count("WCS_TRACK", frameTrack), "sent parcel left WCS_TRACK");
+            Assert.Equal(1, Count("WCS_TRACK_HIS", frameTrack), "sent parcel is in WCS_TRACK_HIS with the same Id");
+            Assert.Equal("2|7|1|SND100|SELECTED-BY-WMS|{\"flag\":\"1\"}", Convert.ToString(Scalar(
+                "SELECT CONCAT(SEND_STATUS,'|',ACTUAL_DEST,'|',SORT_STATE,'|',DWS_CODE,'|',BARCODE,'|',SHOW_MSG) FROM dbo.WCS_TRACK_HIS WHERE Id=" + frameTrack)),
+                "SEND_STATUS=2, assumed sorted to ALLOC_DEST, other columns kept");
+            Assert.Equal(1, Count("WCS_TRACK_HIS", lateTrack), "late parcel moved too");
+            Assert.Equal(1, Count("WCS_TRACK", failTrack), "parcel whose upload failed stays in WCS_TRACK");
+
             new Cleanup(ctx).RunOnce();
             Assert.True(File.Exists(matched), "changed file kept");
             Assert.Equal(SyncStatus.ReadyToUpload, Row(matched).Status, "changed file queued again");
@@ -176,6 +185,25 @@ namespace DwsImageSync.Tests
             string again = Img(old, "OLDCODE1", tOld);
             Assert.Equal(oldMatched, again, "same path reused");
             Assert.Equal(1, new Scanner(ctx).ScanBackfill(), "re-arrived file registered again");
+
+            // Fallback: parcels that never get a finished image move after Archive.StaleTrackHours.
+            long stale = InsertTrack("WCS_TRACK", "STALE-NO-IMAGE", now.AddHours(-30), null);
+            long staleUnsent = InsertTrack("WCS_TRACK", "STALE-UNSENT", now.AddHours(-30), null, sendStatus: 0);
+            long staleBusy = InsertTrack("WCS_TRACK", "STALE-BUSY", now.AddHours(-30), null);
+            long recent = InsertTrack("WCS_TRACK", "RECENT", now.AddHours(-1), null);
+            Exec("UPDATE dbo.DWS_IMAGE_SYNC SET TrackId=" + staleBusy + " WHERE Id=" + Row(bad).Id + ";"); // image still uploading
+            Assert.Equal(2, ctx.Archiver.ArchiveStale(now), "stale parcels moved");
+            Assert.Equal(1, Count("WCS_TRACK_HIS", stale), "stale parcel without image moved");
+            Assert.Equal(1, Count("WCS_TRACK_HIS", staleUnsent), "stale parcel with SEND_STATUS 0 moved");
+            Assert.Equal(1, Count("WCS_TRACK", staleBusy), "parcel with an image in progress waits");
+            Assert.Equal(1, Count("WCS_TRACK", recent), "recent parcel waits");
+            Assert.Equal(1, Count("WCS_TRACK", failTrack), "failed-upload parcel is recent, waits");
+            Assert.Equal(0, ctx.Archiver.ArchiveStale(now), "nothing left to move");
+            ctx.Settings.Archive.BatchSize = 1;
+            Exec("UPDATE dbo.DWS_IMAGE_SYNC SET TrackId=NULL WHERE Id=" + Row(bad).Id + ";");
+            Exec("UPDATE dbo.WCS_TRACK SET CREATE_TIME=DATEADD(HOUR,-30,CREATE_TIME);");
+            Assert.Equal(1, ctx.Archiver.ArchiveStale(now), "batch size respected");
+            ctx.Settings.Archive.BatchSize = 200;
 
             SyncSummary summary = repo.GetSummary(now, now.AddHours(-12));
             Assert.True(summary.Failed >= 1 && summary.UploadedToday >= 6, "summary counts");
@@ -225,13 +253,20 @@ namespace DwsImageSync.Tests
             }
         }
 
-        private long InsertTrack(string table, string barcode, DateTime created, string frameCodes)
+        private int Count(string table, long id)
+        {
+            return Convert.ToInt32(Scalar("SELECT COUNT(*) FROM dbo." + table + " WHERE Id=" + id));
+        }
+
+        private long InsertTrack(string table, string barcode, DateTime created, string frameCodes, int sendStatus = 1)
         {
             object id = Scalar(
-                (table == "WCS_TRACK_HIS" ? "DECLARE @id BIGINT = (SELECT ISNULL(MAX(Id),0)+1000 FROM dbo.WCS_TRACK_HIS);" +
-                                            "INSERT INTO dbo.WCS_TRACK_HIS(Id,BARCODE,WEIGHT,VOLUME,HEIGHT,LENGTH,WIDTH,DWS_CODE,CREATE_TIME) VALUES(@id,@b,9060,35990,263,482,281,'000000',@t); SELECT @id;"
-                                          : "INSERT INTO dbo.WCS_TRACK(BARCODE,WEIGHT,VOLUME,HEIGHT,LENGTH,WIDTH,DWS_CODE,CREATE_TIME) VALUES(@b,9060,35990,263,482,281,'000000',@t); SELECT CAST(SCOPE_IDENTITY() AS BIGINT);"),
-                new SqlParameter("@b", barcode), new SqlParameter("@t", created));
+                (table == "WCS_TRACK_HIS" ? "DECLARE @id BIGINT = (SELECT ISNULL(MAX(Id),0)+1000 FROM dbo.WCS_TRACK_HIS); SET IDENTITY_INSERT dbo.WCS_TRACK_HIS ON;" +
+                                            "INSERT INTO dbo.WCS_TRACK_HIS(Id,BARCODE,WEIGHT,VOLUME,HEIGHT,LENGTH,WIDTH,DWS_CODE,ALLOC_DEST,SEND_STATUS,SHOW_MSG,CREATE_TIME) VALUES(@id,@b,9060,35990,263,482,281,'SND100',7,2,N'old',@t);" +
+                                            "SET IDENTITY_INSERT dbo.WCS_TRACK_HIS OFF; SELECT @id;"
+                                          : "INSERT INTO dbo.WCS_TRACK(BARCODE,WEIGHT,VOLUME,HEIGHT,LENGTH,WIDTH,DWS_CODE,ALLOC_DEST,SEND_STATUS,SHOW_MSG,CREATE_TIME) VALUES(@b,9060,35990,263,482,281,'SND100',7,@s,N'{\"flag\":\"1\"}',@t); SELECT CAST(SCOPE_IDENTITY() AS BIGINT);"),
+                new SqlParameter("@b", barcode), new SqlParameter("@t", System.Data.SqlDbType.DateTime2) { Value = created },
+                new SqlParameter("@s", (byte)sendStatus));
             long trackId = Convert.ToInt64(id);
             if (frameCodes != null)
                 Scalar("INSERT INTO dbo.WCS_PARCEL_FRAME(TrackId,RequestParcelCode) VALUES(@id,@c);",
@@ -249,10 +284,12 @@ namespace DwsImageSync.Tests
             connectionString = "Data Source=" + server + ";Initial Catalog=" + database + ";Integrated Security=True;Connect Timeout=10";
             // Minimal copies of the WCS tables the service reads.
             Exec(@"
-CREATE TABLE dbo.WCS_TRACK (Id BIGINT IDENTITY(1,1) PRIMARY KEY, BARCODE VARCHAR(100), WEIGHT INT, VOLUME INT, HEIGHT INT, LENGTH INT, WIDTH INT,
-    DWS_CODE VARCHAR(20), DEVICE_CODE NCHAR(10), CREATE_TIME DATETIME NOT NULL DEFAULT GETDATE());
-CREATE TABLE dbo.WCS_TRACK_HIS (Id BIGINT PRIMARY KEY, BARCODE VARCHAR(100), WEIGHT INT, VOLUME INT, HEIGHT INT, LENGTH INT, WIDTH INT,
-    DWS_CODE VARCHAR(20), DEVICE_CODE NCHAR(10), CREATE_TIME DATETIME NOT NULL);
+CREATE TABLE dbo.WCS_TRACK (Id BIGINT IDENTITY(1,1) PRIMARY KEY, BARCODE VARCHAR(100) NOT NULL, WEIGHT INT, VOLUME INT, HEIGHT INT, LENGTH INT, WIDTH INT,
+    SEQ INT, PLAN_CODE VARCHAR(30), DWS_ID INT, DEVICE_CODE NCHAR(10), DEVICE_TYPE NCHAR(10), TO_DEST INT, ALLOC_DEST INT, ACTUAL_DEST INT,
+    SEND_STATUS TINYINT, SORT_STATE TINYINT, CREATE_TIME DATETIME2 NOT NULL DEFAULT SYSDATETIME(), SEND_TIME DATETIME2, SHOW_MSG NVARCHAR(300), DWS_CODE VARCHAR(20));
+CREATE TABLE dbo.WCS_TRACK_HIS (Id BIGINT IDENTITY(1,1) PRIMARY KEY, BARCODE VARCHAR(100) NOT NULL, WEIGHT INT, VOLUME INT, HEIGHT INT, LENGTH INT, WIDTH INT,
+    SEQ INT, PLAN_CODE VARCHAR(30), DWS_ID INT, DEVICE_CODE NCHAR(10), DEVICE_TYPE NCHAR(10), TO_DEST INT, ALLOC_DEST INT, ACTUAL_DEST INT,
+    SEND_STATUS TINYINT, SORT_STATE TINYINT, CREATE_TIME DATETIME2 NOT NULL DEFAULT SYSDATETIME(), SEND_TIME DATETIME2, SHOW_MSG NVARCHAR(300), DWS_CODE VARCHAR(20));
 CREATE TABLE dbo.WCS_PARCEL_FRAME (TrackId BIGINT PRIMARY KEY, RequestParcelCode VARCHAR(155));
 CREATE TABLE dbo.WCS_MEASUREMENT_UPLOAD (TrackId BIGINT PRIMARY KEY, Status TINYINT NOT NULL DEFAULT 0, ClaimToken UNIQUEIDENTIFIER NULL, ImageUrlsJson NVARCHAR(MAX) NULL);");
             string script = File.ReadAllText(Path.Combine(TestPaths.RepoRoot, "sql", "01_DWS_IMAGE_SYNC.sql"));

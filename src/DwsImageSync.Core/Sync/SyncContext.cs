@@ -17,6 +17,7 @@ namespace DwsImageSync
             Wms = wms;
             Clock = clock ?? (() => DateTime.Now);
             KnownFiles = new KnownFileSet();
+            Archiver = new TrackArchiver(settings.ConnectionString, settings.Archive);
         }
 
         public AppSettings Settings { get; }
@@ -27,6 +28,7 @@ namespace DwsImageSync
         public IWmsImageNotifier Wms { get; }
         public Func<DateTime> Clock { get; }
         public KnownFileSet KnownFiles { get; }
+        public TrackArchiver Archiver { get; }
         public DiskStats Disk { get; } = new DiskStats();
 
         /// <summary>

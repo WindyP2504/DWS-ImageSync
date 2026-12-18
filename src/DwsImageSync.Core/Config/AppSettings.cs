@@ -19,6 +19,7 @@ namespace DwsImageSync
         public CleanupSettings Cleanup { get; set; } = new CleanupSettings();
         public WmsSettings Wms { get; set; } = new WmsSettings();
         public MeasurementSettings Measurement { get; set; } = new MeasurementSettings();
+        public ArchiveSettings Archive { get; set; } = new ArchiveSettings();
         public LogSettings Log { get; set; } = new LogSettings();
 
         /// <summary>Folder of the loaded settings file; relative paths resolve from here.</summary>
@@ -76,6 +77,7 @@ namespace DwsImageSync
             Wms.SkipBarcodes = Wms.SkipBarcodes ?? new List<string>();
             if (string.IsNullOrWhiteSpace(Wms.MeasurementTime)) Wms.MeasurementTime = "TrackCreateTime";
             Measurement = Measurement ?? new MeasurementSettings();
+            Archive = Archive ?? new ArchiveSettings();
             Log = Log ?? new LogSettings();
             Devices = new Dictionary<string, DeviceSettings>(
                 Devices ?? new Dictionary<string, DeviceSettings>(), StringComparer.OrdinalIgnoreCase);
@@ -137,6 +139,10 @@ namespace DwsImageSync
                          .Where(g => g.Count() > 1))
                 errors.Add("Devices: name \"" + group.Key + "\" is used by " + string.Join(", ", group.Select(d => d.Key)) +
                            "; give each DWS IP its own Name (e.g. DWSA1, DWSA2).");
+            if (Archive.StaleTrackHours < 0) errors.Add("Archive.StaleTrackHours must be >= 0 (0 disables the fallback).");
+            if (Archive.BatchSize < 1 || Archive.BatchSize > 1000) errors.Add("Archive.BatchSize must be 1..1000.");
+            if (Archive.IntervalSeconds < 5) errors.Add("Archive.IntervalSeconds must be >= 5.");
+            if (Archive.UnsentGraceSeconds < 0) errors.Add("Archive.UnsentGraceSeconds must be >= 0.");
             if (Log.RetentionDays < 1) errors.Add("Log.RetentionDays must be >= 1.");
             if (Log.SummaryIntervalSeconds < 5) errors.Add("Log.SummaryIntervalSeconds must be >= 5.");
 
@@ -264,6 +270,34 @@ namespace DwsImageSync
     {
         /// <summary>Also append the URL to WCS_MEASUREMENT_UPLOAD.ImageUrlsJson of the matched TrackId.</summary>
         public bool UpdateImageUrlsJson { get; set; }
+    }
+
+    /// <summary>
+    /// Moving parcels from WCS_TRACK to WCS_TRACK_HIS. The PLC sends no CONFIRM here, so
+    /// this service closes the parcel once its image is done (uploaded and sent to WSS).
+    /// </summary>
+    public sealed class ArchiveSettings
+    {
+        /// <summary>Move the matched parcel when one of its images becomes Done.</summary>
+        public bool MoveTrackOnDone { get; set; } = true;
+        /// <summary>Treat the parcel as sorted: ACTUAL_DEST=ALLOC_DEST and SORT_STATE=1 when they are empty.</summary>
+        public bool AssumeSorted { get; set; } = true;
+        /// <summary>
+        /// Fallback: also move parcels older than this that have no image in progress
+        /// (no image, NoRead, corrupt, failed). 0 disables the fallback.
+        /// </summary>
+        public double StaleTrackHours { get; set; } = 24;
+        /// <summary>Parcels per fallback transaction.</summary>
+        public int BatchSize { get; set; } = 200;
+        public int IntervalSeconds { get; set; } = 60;
+        /// <summary>A parcel with SEND_STATUS 0 is only moved this long after CREATE_TIME (WCS may still be busy with it).</summary>
+        public int UnsentGraceSeconds { get; set; } = 120;
+
+        [JsonIgnore]
+        public bool AnyEnabled
+        {
+            get { return MoveTrackOnDone || StaleTrackHours > 0; }
+        }
     }
 
     public sealed class LogSettings

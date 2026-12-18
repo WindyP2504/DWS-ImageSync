@@ -208,7 +208,7 @@ namespace DwsImageSync
                           (!record.IsBackfill || ctx.Settings.Wms.SendBackfill);
             if (!wanted)
             {
-                ctx.Repository.MarkDone(record, false, ctx.Now);
+                Close(record, false);
                 return;
             }
 
@@ -225,7 +225,7 @@ namespace DwsImageSync
                 if (ctx.Settings.Wms.IsSkippedBarcode(track.Barcode))
                 {
                     ctx.Log.Info("WMS", "TrackId " + trackId + " has no parcel code (" + track.Barcode + "); not sent: " + record.FileName);
-                    ctx.Repository.MarkDone(record, false, ctx.Now);
+                    Close(record, false);
                     return;
                 }
 
@@ -248,7 +248,7 @@ namespace DwsImageSync
                     ImageUrl = record.S3Url,
                     Urls = urls
                 });
-                ctx.Repository.MarkDone(record, true, ctx.Now);
+                Close(record, true);
             }
             catch (Exception ex) when (!(ex is OutOfMemoryException))
             {
@@ -266,6 +266,22 @@ namespace DwsImageSync
                                         delay.TotalSeconds + "s: " + ex.Message);
                 }
             }
+        }
+
+        /// <summary>Done; a matched parcel is also moved to WCS_TRACK_HIS (the PLC sends no CONFIRM).</summary>
+        private void Close(ImageRecord record, bool sentToWms)
+        {
+            if (!ctx.Settings.Archive.MoveTrackOnDone || record.MatchKind != MatchKind.Matched || !record.TrackId.HasValue)
+            {
+                ctx.Repository.MarkDone(record, sentToWms, ctx.Now);
+                return;
+            }
+            int moved;
+            DateTime now = ctx.Now;
+            if (ctx.Repository.MarkDoneAndArchive(record, sentToWms, now, ctx.Archiver,
+                    now.AddSeconds(-ctx.Settings.Archive.UnsentGraceSeconds), out moved) && moved > 0)
+                ctx.Log.Info("ARCHIVE", "TrackId " + record.TrackId + " moved to WCS_TRACK_HIS (" +
+                                        (sentToWms ? "image sent to WSS" : "image done") + ")");
         }
 
         private DateTime? MeasurementTime(ImageRecord record, TrackInfo track)

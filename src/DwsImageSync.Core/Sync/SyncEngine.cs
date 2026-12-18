@@ -42,6 +42,7 @@ namespace DwsImageSync
                     if (!Directory.Exists(ctx.Settings.ImageRoot))
                         throw new DirectoryNotFoundException("ImageRoot not found: " + ctx.Settings.ImageRoot);
                     ctx.Repository.VerifySchema();
+                    if (ctx.Settings.Archive.AnyEnabled) ctx.Archiver.VerifySchema();
                     ctx.Store.CheckAccess(token);
                     int released = ctx.Repository.ReleaseAllClaims();
                     ctx.KnownFiles.Reset(ctx.Repository.LoadActivePaths());
@@ -84,6 +85,17 @@ namespace DwsImageSync
 
             var wms = new WmsSender(ctx);
             StartLoop("wms", TimeSpan.FromSeconds(3), () => wms.RunOnce() > 0);
+            if (ctx.Settings.Archive.StaleTrackHours > 0)
+            {
+                StartLoop("archive", TimeSpan.FromSeconds(ctx.Settings.Archive.IntervalSeconds), () =>
+                {
+                    int moved = ctx.Archiver.ArchiveStale(ctx.Now);
+                    if (moved > 0)
+                        ctx.Log.Info("ARCHIVE", moved + " parcel(s) older than " + ctx.Settings.Archive.StaleTrackHours +
+                                                "h without a pending image moved to WCS_TRACK_HIS");
+                    return moved >= ctx.Settings.Archive.BatchSize;
+                });
+            }
             var cleanup = new Cleanup(ctx);
             StartLoop("cleanup", TimeSpan.FromSeconds(3), () => cleanup.RunOnce() > 0);
 

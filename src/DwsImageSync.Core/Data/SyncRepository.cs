@@ -277,6 +277,55 @@ OUTPUT " + Prefixed("inserted.") + ";";
                 null);
         }
 
+        /// <summary>
+        /// MarkDone plus, in the same transaction, moving the matched parcel from WCS_TRACK to
+        /// WCS_TRACK_HIS. The parcel moves only when WCS has finished with it: SEND_STATUS=1
+        /// (response sent to the PLC), or SEND_STATUS 0/NULL created before
+        /// <paramref name="unsentBefore"/> (WCS gave up before recording the response).
+        /// Returns false when the claim was lost; <paramref name="moved"/> is 0 when the parcel
+        /// was already in WCS_TRACK_HIS, still busy in WCS, or locked by WCS right now.
+        /// </summary>
+        public bool MarkDoneAndArchive(ImageRecord record, bool sentToWms, DateTime now, TrackArchiver archiver,
+            DateTime unsentBefore, out int moved)
+        {
+            moved = 0;
+            if (!record.ClaimToken.HasValue) throw new InvalidOperationException("Record " + record.Id + " is not claimed.");
+            if (!record.TrackId.HasValue) throw new InvalidOperationException("Record " + record.Id + " has no TrackId.");
+            using (SqlConnection conn = Open())
+            {
+                string sql = @"
+SET XACT_ABORT ON; SET NOCOUNT ON;
+BEGIN TRAN;
+UPDATE " + Table + @"
+SET Status=3, RetryCount=0, NextAttemptAt=@Now, LastError=NULL, WmsSentAt=" + (sentToWms ? "@Now" : "NULL") + @",
+    ClaimToken=NULL, ClaimUntil=NULL, UpdatedAt=@Now
+WHERE Id=@Id AND ClaimToken=@Token;
+IF @@ROWCOUNT <> 1
+BEGIN
+    ROLLBACK;
+    SELECT CAST(-1 AS INT);
+    RETURN;
+END" + archiver.MoveSql(conn,
+                    "t.Id=@TrackId AND (t.SEND_STATUS=1 OR (ISNULL(t.SEND_STATUS,0)=0 AND t.CREATE_TIME<=@UnsentBefore))") + @"
+COMMIT;
+SELECT @Moved;";
+                using (var cmd = Command(conn, sql))
+                {
+                    cmd.Parameters.Add("@Id", SqlDbType.BigInt).Value = record.Id;
+                    cmd.Parameters.Add("@Token", SqlDbType.UniqueIdentifier).Value = record.ClaimToken.Value;
+                    cmd.Parameters.Add("@Now", SqlDbType.DateTime2).Value = now;
+                    cmd.Parameters.Add("@TrackId", SqlDbType.BigInt).Value = record.TrackId.Value;
+                    cmd.Parameters.Add("@UnsentBefore", SqlDbType.DateTime2).Value = unsentBefore;
+                    cmd.Parameters.Add("@MoveTake", SqlDbType.Int).Value = 1;
+                    int result = Convert.ToInt32(cmd.ExecuteScalar());
+                    if (result < 0) return false;
+                    moved = result;
+                    record.ClaimToken = null;
+                    return true;
+                }
+            }
+        }
+
         public bool MarkDeleted(ImageRecord record, DateTime now)
         {
             return Update(record, now, "DeletedAt=@Now", null);

@@ -50,6 +50,7 @@ namespace DwsImageSync.Tests
         {
             CreateDatabase();
             now = DateTime.Now;
+            DateTime started = now;
 
             var settings = AppSettings.Load(Path.Combine(TestPaths.RepoRoot, "config", "appsettings.json"));
             settings.ImageRoot = root;
@@ -205,8 +206,9 @@ namespace DwsImageSync.Tests
             Assert.Equal(1, ctx.Archiver.ArchiveStale(now), "batch size respected");
             ctx.Settings.Archive.BatchSize = 200;
 
-            SyncSummary summary = repo.GetSummary(now, now.AddHours(-12));
-            Assert.True(summary.Failed >= 1 && summary.UploadedToday >= 6, "summary counts");
+            // Count from the test start: the fake clock moves ~3 h ahead and may pass midnight.
+            SyncSummary summary = repo.GetSummary(now, started.AddMinutes(-1));
+            Assert.True(summary.Failed >= 1 && summary.UploadedLastInterval >= 6, "summary counts");
         }
 
         private void DrainUploads()

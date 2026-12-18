@@ -166,7 +166,7 @@ namespace DwsImageSync
         public string Name { get; set; }
         /// <summary>
         /// Optional: only match WCS rows whose DWS_CODE equals this value. Leave null when
-        /// several DWS report the same code (e.g. both DWSA1 and DWSA2 send DWSA100 to the PLC).
+        /// several DWS report the same code (e.g. both DWSA1 and DWSA2 send SND100 to the PLC).
         /// </summary>
         public string TrackDwsCode { get; set; }
     }

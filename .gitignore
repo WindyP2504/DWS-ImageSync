@@ -1,0 +1,20 @@
+# Build output and IDE files
+.vs/
+.idea/
+**/bin/
+**/obj/
+TestResults/
+*.user
+*.suo
+*.pdb
+
+# Runtime output
+**/logs/
+*.log
+reports/
+dry-run-*.csv
+
+# Secrets: never commit S3 keys or Viettel SecretKey files
+*secret*.dat
+SecretKey*.txt
+appsettings.local.json

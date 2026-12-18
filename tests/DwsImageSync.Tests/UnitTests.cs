@@ -1,0 +1,174 @@
+using System;
+using System.IO;
+using System.Linq;
+
+namespace DwsImageSync.Tests
+{
+    internal static class UnitTests
+    {
+        public static void FileNameParsing()
+        {
+            ParsedImageName p = ImageFileName.Parse("00402XG270032+160093715993-7F18_20261218005828.jpg");
+            Assert.True(p.IsValid, "real DWS name is valid");
+            Assert.Equal(2, p.Barcodes.Count, "two barcodes split on +");
+            Assert.Equal("00402XG270032", p.Barcodes[0], "first barcode");
+            Assert.Equal("160093715993-7F18", p.Barcodes[1], "second barcode keeps its dash");
+            Assert.Equal(new DateTime(2026, 12, 18, 0, 58, 28), p.CaptureTime.Value, "capture time");
+            Assert.Equal(".jpg", p.Extension, "extension");
+
+            p = ImageFileName.Parse("TUI8001467529_20261218010006_0123456789abcdef0123456789abcdef.JPG");
+            Assert.True(p.IsValid && p.Barcodes.Single() == "TUI8001467529", "FTP duplicate GUID suffix is ignored");
+            Assert.Equal(".jpg", p.Extension, "extension lower-cased");
+
+            p = ImageFileName.Parse("NOREAD_20261218010006.jpg");
+            Assert.True(p.IsValid && p.IsNoRead && p.Barcodes.Count == 0, "NOREAD detected");
+
+            p = ImageFileName.Parse("A_B_20261218010006.png");
+            Assert.True(p.IsValid && p.Barcodes.Single() == "A_B", "underscore inside barcode kept");
+
+            Assert.True(!ImageFileName.Parse("random.jpg").IsValid, "name without timestamp is invalid");
+            Assert.True(!ImageFileName.Parse("X_20261332010006.jpg").IsValid, "impossible date is invalid");
+        }
+
+        public static void ImageIntegrityChecks()
+        {
+            string dir = TempDir();
+            try
+            {
+                string ok = Path.Combine(dir, "ok.jpg"), cut = Path.Combine(dir, "cut.jpg"), png = Path.Combine(dir, "ok.png"),
+                    pngCut = Path.Combine(dir, "cut.png"), empty = Path.Combine(dir, "empty.jpg"), txt = Path.Combine(dir, "x.jpg");
+                Images.WriteJpeg(ok);
+                Images.WriteJpeg(cut, truncated: true);
+                Images.WritePng(png);
+                Images.WritePng(pngCut, truncated: true);
+                File.WriteAllBytes(empty, new byte[0]);
+                File.WriteAllText(txt, "this is not an image at all");
+                Assert.Equal(ImageCheckResult.Ok, ImageIntegrity.Check(ok), "complete jpeg");
+                Assert.Equal(ImageCheckResult.Truncated, ImageIntegrity.Check(cut), "jpeg without FFD9");
+                Assert.Equal(ImageCheckResult.Ok, ImageIntegrity.Check(png), "complete png");
+                Assert.Equal(ImageCheckResult.Truncated, ImageIntegrity.Check(pngCut), "png without IEND");
+                Assert.Equal(ImageCheckResult.Empty, ImageIntegrity.Check(empty), "empty file");
+                Assert.Equal(ImageCheckResult.UnknownFormat, ImageIntegrity.Check(txt), "text file");
+
+                byte[] padded = File.ReadAllBytes(ok).Concat(new byte[10]).ToArray();
+                File.WriteAllBytes(ok, padded);
+                Assert.Equal(ImageCheckResult.Ok, ImageIntegrity.Check(ok), "zero padding after FFD9 accepted");
+            }
+            finally
+            {
+                Directory.Delete(dir, true);
+            }
+        }
+
+        /// <summary>The 9 real images from SND1 (if present on this machine): one was cut during FTP.</summary>
+        public static void RealDwsSamples()
+        {
+            string folder = Environment.GetEnvironmentVariable("DWS_SAMPLE_DIR") ??
+                            @"E:\Vietglory\KV2_cai_tao\WCS\WCS-FTP-DWS\bin\Debug\DWS-Images\192.168.100.30\2026-12-18";
+            if (!Directory.Exists(folder))
+            {
+                Console.WriteLine("        (skipped: sample folder not found)");
+                return;
+            }
+            string[] files = Directory.GetFiles(folder, "*.jpg");
+            Assert.True(files.All(f => ImageFileName.Parse(Path.GetFileName(f)).IsValid), "all sample names parse");
+            string[] truncated = files.Where(f => ImageIntegrity.Check(f) != ImageCheckResult.Ok).Select(Path.GetFileName).ToArray();
+            Console.WriteLine("        " + files.Length + " samples, not complete: " + (truncated.Length == 0 ? "none" : string.Join(", ", truncated)));
+            if (files.Length == 9)
+                Assert.True(truncated.SequenceEqual(new[] { "00402XG270032+160093715993-7F18_20261218005828.jpg" }), "only the known cut sample is flagged");
+        }
+
+        public static void ObjectKeys()
+        {
+            var day = new DateTime(2026, 12, 18);
+            string name = "00402XG270032+160093715993-7F18_20261218005828.jpg";
+            Assert.Equal("SND1/2026/12/18/9876_00402XG270032_160093715993-7F18_20261218005828.jpg",
+                ObjectKeyBuilder.Build("", MatchKind.Matched, "SND1", day, 9876, name), "matched key");
+            Assert.Equal("kv2/unmatched/SND1/2026/12/18/NOREAD_20261218005828.jpg",
+                ObjectKeyBuilder.Build("/kv2/", MatchKind.Unmatched, "SND1", day, null, "NOREAD_20261218005828.jpg"), "unmatched key with prefix");
+            Assert.True(ObjectKeyBuilder.Build("", MatchKind.Corrupt, "SND1", day, null, name).StartsWith("corrupt/SND1/2026/12/18/"), "corrupt key");
+            Assert.Equal("https://s3-north1.viettelidc.com.vn/kv2-images-test/SND1/2026/12/18/a.jpg",
+                ObjectKeyBuilder.Url("https://s3-north1.viettelidc.com.vn/kv2-images-test/", "SND1/2026/12/18/a.jpg"), "url");
+            Assert.Equal("a_b_c", ObjectKeyBuilder.Sanitize("a+b c"), "sanitize");
+
+            bool threw = false;
+            try { ObjectKeyBuilder.Build("", MatchKind.Pending, "SND1", day, null, name); }
+            catch (ArgumentException) { threw = true; }
+            Assert.True(threw, "pending images have no key");
+        }
+
+        public static void WindowsAndBackoff()
+        {
+            TimeWindow night = TimeWindow.Parse("22:00-06:00");
+            Assert.True(night.IsOpen(new DateTime(2026, 1, 1, 23, 0, 0)), "23:00 inside overnight window");
+            Assert.True(night.IsOpen(new DateTime(2026, 1, 1, 5, 59, 0)), "05:59 inside overnight window");
+            Assert.True(!night.IsOpen(new DateTime(2026, 1, 1, 12, 0, 0)), "12:00 outside overnight window");
+            Assert.True(TimeWindow.Parse("").IsOpen(DateTime.Now), "empty window always open");
+            TimeWindow w;
+            Assert.True(!TimeWindow.TryParse("25:00-01:00", out w), "invalid window rejected");
+
+            Assert.Equal(TimeSpan.FromSeconds(10), Backoff.Delay(1), "first retry 10s");
+            Assert.Equal(TimeSpan.FromMinutes(30), Backoff.Delay(50), "retry delay capped at 30 min");
+        }
+
+        public static void SettingsFile()
+        {
+            string path = Path.Combine(TestPaths.RepoRoot, "config", "appsettings.json");
+            AppSettings s = AppSettings.Load(path);
+            Assert.Equal("kv2-images-test", s.S3.Bucket, "bucket from config");
+            Assert.Equal("SND1", s.DeviceFor("192.168.100.30").Name, "device mapping");
+            Assert.Equal("IP-10-0-0-9", s.DeviceFor("10.0.0.9").Name, "unknown device name");
+            Assert.Equal("https://s3-north1.viettelidc.com.vn/kv2-images-test", s.S3.LinkBase(), "default link base");
+
+            s.Upload.BackfillWindow = "bad";
+            bool threw = false;
+            try { s.Validate(); }
+            catch (InvalidOperationException) { threw = true; }
+            Assert.True(threw, "invalid settings rejected");
+        }
+
+        public static void ViettelSecretFile()
+        {
+            string dir = TempDir();
+            try
+            {
+                string file = Path.Combine(dir, "SecretKey.txt");
+                File.WriteAllText(file, "{\"Endpoint\":\"https://s3-north1.viettelidc.com.vn\",\"SecretName\":\"ACCESS123\",\"SecretKey\":\"SECRET456\"}");
+                string endpoint;
+                S3Credentials c = SecretStore.FromViettelFile(file, out endpoint);
+                Assert.Equal("ACCESS123", c.AccessKey, "SecretName is the access key");
+                Assert.Equal("SECRET456", c.SecretKey, "secret key");
+
+                string stored = Path.Combine(dir, "s3-secret.dat");
+                SecretStore.Save(stored, c);
+                Assert.True(!File.ReadAllText(stored).Contains("SECRET456"), "secret is not stored in clear text");
+                Assert.Equal("SECRET456", SecretStore.Load(stored).SecretKey, "DPAPI round trip");
+            }
+            finally
+            {
+                Directory.Delete(dir, true);
+            }
+        }
+
+        public static string TempDir()
+        {
+            string dir = Path.Combine(Path.GetTempPath(), "DwsImageSyncTests", Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(dir);
+            return dir;
+        }
+    }
+
+    internal static class TestPaths
+    {
+        public static string RepoRoot
+        {
+            get
+            {
+                string dir = AppDomain.CurrentDomain.BaseDirectory;
+                while (dir != null && !File.Exists(Path.Combine(dir, "DWS-ImageSync.sln"))) dir = Path.GetDirectoryName(dir);
+                if (dir == null) throw new InvalidOperationException("Cannot find DWS-ImageSync.sln above " + AppDomain.CurrentDomain.BaseDirectory);
+                return dir;
+            }
+        }
+    }
+}

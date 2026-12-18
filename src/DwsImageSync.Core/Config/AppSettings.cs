@@ -116,6 +116,12 @@ namespace DwsImageSync
                 errors.Add("Upload.BackfillFromDate must be empty or yyyy-MM-dd.");
             if (!string.Equals(Wms.Mode, "None", StringComparison.OrdinalIgnoreCase))
                 errors.Add("Wms.Mode: only \"None\" is implemented until the WMS API is specified.");
+            // Each DWS needs its own S3 folder: two devices can send the same file name.
+            foreach (var group in Devices.Where(d => d.Value != null && !string.IsNullOrWhiteSpace(d.Value.Name))
+                         .GroupBy(d => ObjectKeyBuilder.Sanitize(d.Value.Name.Trim()), StringComparer.OrdinalIgnoreCase)
+                         .Where(g => g.Count() > 1))
+                errors.Add("Devices: name \"" + group.Key + "\" is used by " + string.Join(", ", group.Select(d => d.Key)) +
+                           "; give each DWS IP its own Name (e.g. SND1, SND2).");
             if (Log.RetentionDays < 1) errors.Add("Log.RetentionDays must be >= 1.");
             if (Log.SummaryIntervalSeconds < 5) errors.Add("Log.SummaryIntervalSeconds must be >= 5.");
 
@@ -158,7 +164,10 @@ namespace DwsImageSync
     {
         /// <summary>Name used in S3 keys and logs, e.g. SND1.</summary>
         public string Name { get; set; }
-        /// <summary>Optional: only match WCS rows whose DWS_CODE equals this value.</summary>
+        /// <summary>
+        /// Optional: only match WCS rows whose DWS_CODE equals this value. Leave null when
+        /// several DWS report the same code (e.g. both SND1 and SND2 send SND100 to the PLC).
+        /// </summary>
         public string TrackDwsCode { get; set; }
     }
 

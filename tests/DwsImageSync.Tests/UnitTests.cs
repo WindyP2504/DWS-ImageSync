@@ -117,6 +117,14 @@ namespace DwsImageSync.Tests
             AppSettings s = AppSettings.Load(path);
             Assert.Equal("kv2-images-test", s.S3.Bucket, "bucket from config");
             Assert.Equal("SND1", s.DeviceFor("192.168.100.30").Name, "device mapping");
+            Assert.Equal("SND2", s.DeviceFor("192.168.100.31").Name, "second DWS mapping");
+
+            s.Devices["192.168.100.31"].Name = "snd1";
+            bool duplicate = false;
+            try { s.Validate(); }
+            catch (InvalidOperationException ex) { duplicate = ex.Message.Contains("192.168.100.30, 192.168.100.31"); }
+            Assert.True(duplicate, "two IPs with the same device name rejected");
+            s.Devices["192.168.100.31"].Name = "SND2";
             Assert.Equal("IP-10-0-0-9", s.DeviceFor("10.0.0.9").Name, "unknown device name");
             Assert.Equal("https://s3-north1.viettelidc.com.vn/kv2-images-test", s.S3.LinkBase(), "default link base");
 

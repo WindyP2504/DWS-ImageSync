@@ -141,6 +141,30 @@ WHERE NOT EXISTS (SELECT 1 FROM dbo.DWS_IMAGE_SYNC WITH (UPDLOCK, HOLDLOCK)
             return Claim("Status=2", "IsBackfill, Id", take, now, claimFor, true);
         }
 
+        /// <summary>S3 links of every uploaded image matched to this parcel, oldest first.</summary>
+        public List<string> UploadedUrlsForTrack(long trackId)
+        {
+            const string sql = @"
+SELECT S3Url FROM dbo.DWS_IMAGE_SYNC
+WHERE TrackId=@TrackId AND MatchKind=1 AND UploadedAt IS NOT NULL AND S3Url IS NOT NULL
+ORDER BY CaptureTime, Id;";
+            var urls = new List<string>();
+            using (SqlConnection conn = Open())
+            using (var cmd = Command(conn, sql))
+            {
+                cmd.Parameters.Add("@TrackId", SqlDbType.BigInt).Value = trackId;
+                using (SqlDataReader r = cmd.ExecuteReader())
+                {
+                    while (r.Read())
+                    {
+                        string url = r.GetString(0);
+                        if (!urls.Contains(url)) urls.Add(url);
+                    }
+                }
+            }
+            return urls;
+        }
+
         public List<ImageRecord> ClaimForCleanup(int take, DateTime now, TimeSpan claimFor)
         {
             // Also rows whose upload succeeded but WMS gave up (Status 9 with UploadedAt).

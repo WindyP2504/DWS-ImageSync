@@ -1,6 +1,6 @@
 # DWS-ImageSync
 
-Windows Service (.NET Framework 4.8) đẩy ảnh DWS (do WCS-FTP-DWS nhận qua FTP) lên Viettel Cloud Object Storage (S3), ghép ảnh với kiện trong DB WCS, lưu link S3 và **xóa ảnh local sau khi đã xác minh upload thành công**. API WMS được để chờ (`IWmsImageNotifier`, hiện tại không gửi gì).
+Windows Service (.NET Framework 4.8) đẩy ảnh DWS (do WCS-FTP-DWS nhận qua FTP) lên Viettel Cloud Object Storage (S3), ghép ảnh với kiện trong DB WCS, lưu link S3 và **xóa ảnh local sau khi đã xác minh upload thành công**. Sau khi upload, gửi số đo + link ảnh sang WSS bằng API-2 `POST /wss/api/v1/parcel/measurement` (bật bằng `Wms.Mode = "Measurement"`).
 
 ## Luồng xử lý
 
@@ -11,7 +11,7 @@ Root/<IP DWS>/<yyyy-MM-dd>/<barcode1>+<barcode2>_<yyyyMMddHHmmss>.jpg
    │            trong WCS_TRACK / WCS_TRACK_HIS (BARCODE hoặc WCS_PARCEL_FRAME.RequestParcelCode),
    │            CREATE_TIME trong ±Matching.WindowSeconds
    │ Uploader : PutObject (Content-MD5) → HEAD so size + ETag → lưu ObjectKey, S3Url
-   │ WMS      : (để trống) đánh dấu Done
+   │ WMS      : POST API-2 (parcel_code, measurement_time_in_ms, weight, height, width, length, urls) → Done
    └ Cleanup  : file vẫn đúng size + LastWriteTime đã upload → xóa; thư mục ngày cũ rỗng → xóa
 ```
 
@@ -74,10 +74,35 @@ Ký tự ngoài `A-Z a-z 0-9 . _ -` (ví dụ `+`) được đổi thành `_`. T
 | `S3.ObjectAcl` | "" | `public-read` nếu WMS cần link mở công khai |
 | `S3.PublicBaseUrl` | "" | Gốc link; rỗng = `ServiceUrl/Bucket` |
 | `Measurement.UpdateImageUrlsJson` | false | Ghi thêm link vào `WCS_MEASUREMENT_UPLOAD.ImageUrlsJson` |
-| `Wms.SendBackfill` | false | Gửi cả ảnh cũ sang WMS khi có API |
+| `Wms.Mode` | None | `Measurement` = gọi API-2; `None` = không gửi, chỉ đóng bản ghi |
+| `Wms.Url` | | Ví dụ `http://172.17.43.36:9800/wss/api/v1/parcel/measurement` |
+| `Wms.TimeoutSeconds` | 10 | Quá thời gian → thử lại theo backoff |
+| `Wms.Headers` | `Cookie: SERVERID=A` | Header thêm, giống bản WCS cũ |
+| `Wms.MeasurementTime` | TrackCreateTime | `TrackCreateTime` (giờ WCS nhận QUERY) hoặc `ImageCaptureTime` (giờ trong tên ảnh + `Matching.DwsClockOffsetSeconds`) |
+| `Wms.SkipBarcodes` | NOREAD, NO_READ, … | Kiện có `WCS_TRACK.BARCODE` thuộc danh sách này không được gửi |
+| `Wms.SendBackfill` | false | Gửi cả ảnh cũ (backfill) sang WSS |
+| `Wms.MaxRetries` | 30 | Hết số lần thử → Status 9 (ảnh vẫn được xóa vì đã có trên S3) |
 
 ## Phát triển
 
 - `.\Build.ps1 -Configuration Debug -RunTests`
 - Test end-to-end tạo DB tạm trên `.\SQLEXPRESS` (đổi bằng biến môi trường `DWS_TEST_SQL`), chạy toàn bộ luồng với S3 giả, rồi xóa DB. Không có SQL thì test này được bỏ qua.
-- Thêm WMS: viết một `IWmsImageNotifier` (ví dụ `HttpWmsNotifier`), cho phép `Wms.Mode` tương ứng trong `AppSettings.Validate` và tạo nó trong `Runtime.Create`.
+- WSS API-2 nằm ở `src/DwsImageSync.Core/Wms/WmsNotifier.cs` (`WssMeasurementClient`). Test dùng một máy chủ HTTP giả trên 127.0.0.1, không gọi WSS thật.
+
+## Gửi WSS (API-2)
+
+Mỗi ảnh đã upload của kiện đã ghép (`MatchKind = 1`) tạo một lần gửi:
+
+```json
+{ "parcel_code": "<WCS_TRACK.BARCODE>", "measurement_time_in_ms": 1766019531000,
+  "weight": 9060, "height": 263, "width": 281, "length": 482,
+  "urls": ["https://s3-north1.viettelidc.com.vn/kv2-images-test/DWSA1/2026/12/18/..."] }
+```
+
+- `parcel_code` là mã WSS đã chọn ở API-1 (WCS ghi vào `WCS_TRACK.BARCODE`).
+- Cân nặng / kích thước là giá trị thô của WCS (gram, mm), giống bản WCS cũ đã gửi.
+- `urls` gồm mọi ảnh đã upload của kiện đó; kiện có 2 ảnh sẽ được gửi 2 lần, lần sau có đủ 2 link.
+- Thành công khi HTTP 2xx và (nếu body có `flag`) `flag = "1"`. Lỗi / timeout / flag khác 1 → thử lại theo backoff, ghi `LastError`.
+- Không gửi: ảnh Unmatched/Corrupt, kiện NoRead (`Wms.SkipBarcodes`), ảnh backfill (trừ khi `Wms.SendBackfill`).
+- `DwsImageSync.exe check` chỉ thử mở kết nối TCP tới WSS, không POST dữ liệu.
+- Log request/response nằm trong `logs/yyyy-MM-dd.log`, nhãn `WMS`.

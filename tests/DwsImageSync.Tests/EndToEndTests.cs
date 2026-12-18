@@ -137,6 +137,11 @@ namespace DwsImageSync.Tests
             Assert.True(new WmsSender(ctx).RunOnce() > 0, "WMS step ran");
             Assert.Equal(2, wms.Sent.Count, "only realtime matched images go to WMS (backfill not sent)");
             Assert.True(wms.Sent.Any(p => p.TrackId == frameTrack && p.Barcode == "SELECTED-BY-WMS" && p.Weight == 9060), "payload has WCS data");
+            ParcelImagePayload sent = wms.Sent.First(p => p.TrackId == frameTrack);
+            Assert.True(sent.Urls != null && sent.Urls.Count == 1 && sent.Urls[0] == Row(matched).S3Url, "payload lists the parcel's S3 link");
+            Assert.True(Math.Abs((sent.MeasurementTime.Value - t.AddSeconds(23)).TotalMilliseconds) < 10,
+                "measurement time = WCS_TRACK.CREATE_TIME (DATETIME rounds to ~3 ms)");
+            Assert.Equal(2, Convert.ToInt32(Scalar("SELECT COUNT(*) FROM dbo.DWS_IMAGE_SYNC WHERE Status=3 AND WmsSentAt IS NOT NULL")), "sent rows Done with WmsSentAt");
 
             new Cleanup(ctx).RunOnce();
             Assert.True(File.Exists(matched), "changed file kept");

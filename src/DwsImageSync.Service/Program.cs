@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Globalization;
 using System.IO;
 using System.Linq;
@@ -130,6 +130,29 @@ Install: scripts\Install-Service.ps1 (as Administrator).";
             catch (Exception ex)
             {
                 ok = Fail("S3: " + ex.Message);
+            }
+
+            if (!settings.Wms.IsMeasurement)
+            {
+                Warn("WMS: Mode None, nothing is sent to WSS");
+            }
+            else
+            {
+                // Only opens a TCP connection: a test POST would create a measurement in WSS.
+                var uri = new Uri(settings.Wms.Url);
+                try
+                {
+                    using (var client = new System.Net.Sockets.TcpClient())
+                    {
+                        if (!client.ConnectAsync(uri.Host, uri.Port).Wait(TimeSpan.FromSeconds(settings.Wms.TimeoutSeconds)))
+                            throw new System.TimeoutException("no answer within " + settings.Wms.TimeoutSeconds + " s");
+                    }
+                    Pass("WMS: " + uri.Host + ":" + uri.Port + " reachable (API " + settings.Wms.Url + ", nothing posted)");
+                }
+                catch (Exception ex)
+                {
+                    ok = Fail("WMS: cannot connect to " + uri.Host + ":" + uri.Port + ": " + (ex.GetBaseException().Message));
+                }
             }
 
             Console.WriteLine(ok ? "All checks passed." : "Some checks failed.");

@@ -72,6 +72,9 @@ namespace DwsImageSync
             Upload = Upload ?? new UploadSettings();
             Cleanup = Cleanup ?? new CleanupSettings();
             Wms = Wms ?? new WmsSettings();
+            Wms.Headers = Wms.Headers ?? new Dictionary<string, string>();
+            Wms.SkipBarcodes = Wms.SkipBarcodes ?? new List<string>();
+            if (string.IsNullOrWhiteSpace(Wms.MeasurementTime)) Wms.MeasurementTime = "TrackCreateTime";
             Measurement = Measurement ?? new MeasurementSettings();
             Log = Log ?? new LogSettings();
             Devices = new Dictionary<string, DeviceSettings>(
@@ -114,8 +117,20 @@ namespace DwsImageSync
             if (!string.IsNullOrWhiteSpace(Upload.BackfillFromDate) &&
                 !DateTime.TryParseExact(Upload.BackfillFromDate, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out from))
                 errors.Add("Upload.BackfillFromDate must be empty or yyyy-MM-dd.");
-            if (!string.Equals(Wms.Mode, "None", StringComparison.OrdinalIgnoreCase))
-                errors.Add("Wms.Mode: only \"None\" is implemented until the WMS API is specified.");
+            if (Wms.IsMeasurement)
+            {
+                Uri wmsUri;
+                if (!Uri.TryCreate(Wms.Url ?? string.Empty, UriKind.Absolute, out wmsUri) ||
+                    (wmsUri.Scheme != Uri.UriSchemeHttp && wmsUri.Scheme != Uri.UriSchemeHttps))
+                    errors.Add("Wms.Url must be an absolute http(s) URL when Wms.Mode is \"Measurement\".");
+            }
+            else if (!string.Equals(Wms.Mode, "None", StringComparison.OrdinalIgnoreCase))
+                errors.Add("Wms.Mode must be \"None\" or \"Measurement\".");
+            if (Wms.TimeoutSeconds < 1) errors.Add("Wms.TimeoutSeconds must be >= 1.");
+            if (Wms.MaxRetries < 1) errors.Add("Wms.MaxRetries must be >= 1.");
+            if (!string.Equals(Wms.MeasurementTime, "TrackCreateTime", StringComparison.OrdinalIgnoreCase) &&
+                !string.Equals(Wms.MeasurementTime, "ImageCaptureTime", StringComparison.OrdinalIgnoreCase))
+                errors.Add("Wms.MeasurementTime must be \"TrackCreateTime\" or \"ImageCaptureTime\".");
             // Each DWS needs its own S3 folder: two devices can send the same file name.
             foreach (var group in Devices.Where(d => d.Value != null && !string.IsNullOrWhiteSpace(d.Value.Name))
                          .GroupBy(d => ObjectKeyBuilder.Sanitize(d.Value.Name.Trim()), StringComparer.OrdinalIgnoreCase)
@@ -210,10 +225,39 @@ namespace DwsImageSync
 
     public sealed class WmsSettings
     {
-        /// <summary>"None" until the WMS API is specified.</summary>
+        /// <summary>
+        /// "None": uploaded images are closed without calling WSS.
+        /// "Measurement": POST each parcel's measurement and S3 links to Url (WSS API-2).
+        /// </summary>
         public string Mode { get; set; } = "None";
+        /// <summary>WSS API-2, e.g. http://172.17.43.36:9800/wss/api/v1/parcel/measurement</summary>
+        public string Url { get; set; } = "";
+        public int TimeoutSeconds { get; set; } = 10;
+        /// <summary>Extra HTTP headers, e.g. {"Cookie": "SERVERID=A"} as the old WCS sent.</summary>
+        public Dictionary<string, string> Headers { get; set; } = new Dictionary<string, string>();
+        /// <summary>
+        /// measurement_time_in_ms source: "TrackCreateTime" (WCS received the PLC query, WCS clock)
+        /// or "ImageCaptureTime" (time in the DWS file name, plus Matching.DwsClockOffsetSeconds).
+        /// The other one is the fallback.
+        /// </summary>
+        public string MeasurementTime { get; set; } = "TrackCreateTime";
+        /// <summary>WCS_TRACK.BARCODE values that are not real parcel codes; such parcels are not sent.</summary>
+        public List<string> SkipBarcodes { get; set; } = new List<string> { "NOREAD", "NO_READ", "UNKNOWN", "UNREAD", "BARCODE_TOO_LONG" };
+        /// <summary>Also send images found by the backfill (old images). Off by default.</summary>
         public bool SendBackfill { get; set; }
         public int MaxRetries { get; set; } = 30;
+
+        [JsonIgnore]
+        public bool IsMeasurement
+        {
+            get { return string.Equals(Mode, "Measurement", StringComparison.OrdinalIgnoreCase); }
+        }
+
+        public bool IsSkippedBarcode(string barcode)
+        {
+            if (string.IsNullOrWhiteSpace(barcode)) return true;
+            return (SkipBarcodes ?? new List<string>()).Any(x => string.Equals((x ?? "").Trim(), barcode.Trim(), StringComparison.OrdinalIgnoreCase));
+        }
     }
 
     public sealed class MeasurementSettings

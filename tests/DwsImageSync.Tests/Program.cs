@@ -15,7 +15,10 @@ namespace DwsImageSync.Tests
                 Test("S3 object keys and links", UnitTests.ObjectKeys),
                 Test("Backfill window and retry backoff", UnitTests.WindowsAndBackoff),
                 Test("appsettings.json", UnitTests.SettingsFile),
-                Test("Viettel SecretKey.txt + DPAPI", UnitTests.ViettelSecretFile)
+                Test("Viettel SecretKey.txt + DPAPI", UnitTests.ViettelSecretFile),
+                Test("WSS measurement JSON and response", WmsTests.PayloadAndResponse),
+                Test("WSS settings validation", WmsTests.SettingsValidation),
+                Test("WSS HTTP round trip (local stand-in)", WmsTests.HttpRoundTrip)
             };
 
             string reason;

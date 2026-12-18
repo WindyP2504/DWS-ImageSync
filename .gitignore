@@ -22,3 +22,5 @@ appsettings.local.json
 # WSS simulator test runs
 simtest-run/
 **/sim-data/
+# Real DWS images (customer barcodes): kept locally, never committed
+samples/

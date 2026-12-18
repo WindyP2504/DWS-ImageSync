@@ -17,7 +17,7 @@
   .\tools\WssSimulator\Run-SimTest.ps1 -Api2Mode Flag0 -RunSeconds 60
 #>
 param(
-    [string]$Images = "E:\Vietglory\KV2_cai_tao\WCS\WCS-FTP-DWS\bin\Debug\DWS-Images",
+    [string]$Images = (Join-Path $PSScriptRoot "..\..\samples\DWS-Images"),
     [string]$Server = ".\SQLEXPRESS",
     [string]$Database = "KV2_WCS_SIMTEST",
     [int]$RunSeconds = 90,

@@ -60,11 +60,21 @@ namespace DwsImageSync.Tests
             }
         }
 
+        /// <summary>samples\DWS-Images\192.168.100.30\2026-12-18 in the repo (not committed), found from the test exe upwards.</summary>
+        private static string FindSampleFolder()
+        {
+            for (DirectoryInfo dir = new DirectoryInfo(AppDomain.CurrentDomain.BaseDirectory); dir != null; dir = dir.Parent)
+            {
+                string candidate = Path.Combine(dir.FullName, "samples", "DWS-Images", "192.168.100.30", "2026-12-18");
+                if (Directory.Exists(candidate)) return candidate;
+            }
+            return string.Empty;
+        }
+
         /// <summary>The 9 real images from SND1 (if present on this machine): one was cut during FTP.</summary>
         public static void RealDwsSamples()
         {
-            string folder = Environment.GetEnvironmentVariable("DWS_SAMPLE_DIR") ??
-                            @"E:\Vietglory\KV2_cai_tao\WCS\WCS-FTP-DWS\bin\Debug\DWS-Images\192.168.100.30\2026-12-18";
+            string folder = Environment.GetEnvironmentVariable("DWS_SAMPLE_DIR") ?? FindSampleFolder();
             if (!Directory.Exists(folder))
             {
                 Console.WriteLine("        (skipped: sample folder not found)");

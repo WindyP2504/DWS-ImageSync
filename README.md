@@ -147,6 +147,8 @@ Lần chạy đầu trên máy thật, job dự phòng sẽ chuyển dần các 
 - **API-2** `POST /wss/api/v1/parcel/measurement`: kiểm tra đủ 7 trường, kiểu dữ liệu, URL, và `parcel_code` có phải mã API-1 đã trả không. Ghi vào `sim-data/api2-measurement.jsonl`. `Api2Mode` = Ok / Flag0 / Http500 / Timeout để thử retry.
 - **seed**: đóng vai WCS cho từng ảnh trong thư mục: hỏi API-1 bằng chuỗi mã nối `|`, ghi `WCS_TRACK` + `WCS_PARCEL_FRAME` đúng như `ParcelProcessor` của WCS. Cân nặng / kích thước là số giả, cố định theo tên ảnh.
 
+Ảnh mẫu DWS thật để trong `samples\DWS-Images\<IP>\<yyyy-MM-dd>\` (không commit vì chứa mã vận đơn thật); test `RealDwsSamples` và `Run-SimTest.ps1` đọc ở đây.
+
 Chạy cả luồng (DB riêng `KV2_WCS_SIMTEST`, ảnh được copy nên ảnh gốc không bị xóa, upload lên bucket thật với prefix `simtest/`):
 
 ```powershell

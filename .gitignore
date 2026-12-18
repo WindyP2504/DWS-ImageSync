@@ -18,3 +18,7 @@ dry-run-*.csv
 *secret*.dat
 SecretKey*.txt
 appsettings.local.json
+
+# WSS simulator test runs
+simtest-run/
+**/sim-data/

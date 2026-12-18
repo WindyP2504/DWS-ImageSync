@@ -1,0 +1,30 @@
+{
+  "Bind": "127.0.0.1",
+  "Port": 9800,
+  "DataFolder": "sim-data",
+
+  "Routes": [
+    { "Pattern": "^160093715993-(4|5|7|16|17|18)F18$", "Way": "1003" },
+    { "Pattern": "^00402XG270010$", "Way": "1004" }
+  ],
+  "NoRouteWay": "-1",
+  "NoRouteBarcode": "Last",
+
+  "Api2Mode": "Ok",
+  "RejectUnknownParcel": false,
+
+  "Seed": {
+    "Devices": {
+      "192.168.100.30": { "DeviceCode": "A1", "WssDeviceId": 1 },
+      "192.168.100.31": { "DeviceCode": "A2", "WssDeviceId": 2 }
+    },
+    "DbDeviceType": "IN",
+    "ApiDeviceType": "2",
+    "ScannerType": "1",
+    "DwsCode": "SND100",
+    "PlanCode": "SIM_PLAN",
+    "QueryDelaySeconds": 23,
+    "NoReadCodes": [ "NOREAD", "NO_READ", "UNKNOWN", "UNREAD" ],
+    "WayToPosition": { "1003": 3, "1004": 4 }
+  }
+}

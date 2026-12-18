@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Globalization;
 using System.IO;
 using System.Linq;
@@ -14,7 +14,8 @@ namespace DwsImageSync.Service
 
 Usage: DwsImageSync.exe <command> [--config <appsettings.json>]
 
-  console                      Run in this window until Ctrl+C (same work as the service).
+  console [--run-for <sec>]    Run in this window until Ctrl+C (same work as the service),
+                               or stop by itself after <sec> seconds (scripted tests).
   check                        Test appsettings, image folder, SQL table and S3 access. Changes nothing.
   set-secret --from-file <f>   Save the S3 key from Viettel's SecretKey.txt (encrypted for this machine).
   set-secret                   Same, typing Access Key and Secret Key.
@@ -46,7 +47,7 @@ Install: scripts\Install-Service.ps1 (as Administrator).";
                 switch (command)
                 {
                     case "console":
-                        return RunConsole(configPath);
+                        return RunConsole(configPath, Option(args, "--run-for"));
                     case "check":
                         return Check(configPath);
                     case "set-secret":
@@ -67,8 +68,11 @@ Install: scripts\Install-Service.ps1 (as Administrator).";
             }
         }
 
-        private static int RunConsole(string configPath)
+        private static int RunConsole(string configPath, string runFor)
         {
+            int seconds = 0;
+            if (runFor != null && (!int.TryParse(runFor, out seconds) || seconds < 1))
+                throw new ArgumentException("--run-for needs a number of seconds >= 1.");
             using (var done = new ManualResetEventSlim())
             using (Runtime runtime = Runtime.Create(configPath, true))
             {
@@ -78,8 +82,9 @@ Install: scripts\Install-Service.ps1 (as Administrator).";
                     done.Set();
                 };
                 runtime.Engine.Start();
-                Console.WriteLine("Running. Press Ctrl+C to stop.");
-                done.Wait();
+                Console.WriteLine(seconds > 0 ? "Running for " + seconds + " s (Ctrl+C stops earlier)." : "Running. Press Ctrl+C to stop.");
+                if (seconds > 0) done.Wait(TimeSpan.FromSeconds(seconds));
+                else done.Wait();
                 runtime.Engine.Stop(TimeSpan.FromSeconds(45));
             }
             return 0;

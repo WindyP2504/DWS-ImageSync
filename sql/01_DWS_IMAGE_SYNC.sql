@@ -1,5 +1,6 @@
 -- DWS-ImageSync state table. Run once in the WCS database (same DB as WCS_TRACK).
--- Creates only a new table; WCS tables are read-only for this service.
+-- Creates only a new table. The service reads WCS_TRACK/WCS_TRACK_HIS and moves finished
+-- parcels from WCS_TRACK to WCS_TRACK_HIS (see README, Archive settings).
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
 GO

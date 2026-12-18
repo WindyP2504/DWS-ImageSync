@@ -100,9 +100,27 @@ Cách chuyển giống đường CONFIRM của WCS: `SEND_STATUS = 2`, copy sang
 
 Lần chạy đầu trên máy thật, job dự phòng sẽ chuyển dần các kiện cũ đang nằm trong `WCS_TRACK` (200 kiện mỗi lượt, lượt kế tiếp chạy ngay nếu còn). Muốn tắt: `MoveTrackOnDone = false` và `StaleTrackHours = 0`.
 
+## Chạy thử với WSS giả lập
+
+`tools/WssSimulator` là WSS chạy local (không cần quyền admin):
+
+- **API-1** `GET /wss/api/v1/chute/parcel/destination?parcel_code=B1|B2&...`: trả **một** mã, là mã có máng theo `Routes` trong `wss-sim.json`; không mã nào có máng thì trả một mã bất kỳ (`NoRouteBarcode`: First/Last) với way `-1`. WSS chỉ "giữ" mã đã trả.
+- **API-2** `POST /wss/api/v1/parcel/measurement`: kiểm tra đủ 7 trường, kiểu dữ liệu, URL, và `parcel_code` có phải mã API-1 đã trả không. Ghi vào `sim-data/api2-measurement.jsonl`. `Api2Mode` = Ok / Flag0 / Http500 / Timeout để thử retry.
+- **seed**: đóng vai WCS cho từng ảnh trong thư mục: hỏi API-1 bằng chuỗi mã nối `|`, ghi `WCS_TRACK` + `WCS_PARCEL_FRAME` đúng như `ParcelProcessor` của WCS. Cân nặng / kích thước là số giả, cố định theo tên ảnh.
+
+Chạy cả luồng (DB riêng `KV2_WCS_SIMTEST`, ảnh được copy nên ảnh gốc không bị xóa, upload lên bucket thật với prefix `simtest/`):
+
+```powershell
+.\tools\WssSimulator\Run-SimTest.ps1
+.\tools\WssSimulator\Run-SimTest.ps1 -Api2Mode Http500 -RunSeconds 60
+```
+
+Kết quả, log và dữ liệu giả lập nằm trong `simtest-run\<thời gian>\` (không commit).
+
 ## Phát triển
 
 - `.\Build.ps1 -Configuration Debug -RunTests`
+- `DwsImageSync.exe console --run-for 60` tự dừng sau 60 giây (dùng cho script test).
 - Test end-to-end tạo DB tạm trên `.\SQLEXPRESS` (đổi bằng biến môi trường `DWS_TEST_SQL`), chạy toàn bộ luồng với S3 giả, rồi xóa DB. Không có SQL thì test này được bỏ qua.
 - WSS API-2 nằm ở `src/DwsImageSync.Core/Wms/WmsNotifier.cs` (`WssMeasurementClient`). Test dùng một máy chủ HTTP giả trên 127.0.0.1, không gọi WSS thật.
 

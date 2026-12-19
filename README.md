@@ -176,7 +176,7 @@ Mỗi ảnh đã upload của kiện đã ghép (`MatchKind = 1`) tạo một l�
 
 - `parcel_code` là mã WSS đã chọn ở API-1 (WCS ghi vào `WCS_TRACK.BARCODE`).
 - Cân nặng / kích thước là giá trị thô của WCS (gram, mm), giống bản WCS cũ đã gửi.
-- `height`, `width`, `length` rỗng hoặc ≤ 0 được gửi là `1` (WSS từ chối kích thước 0: "height must larger than 0"). `weight` rỗng gửi `0`.
+- `weight`, `height`, `width`, `length` rỗng hoặc ≤ 0 được gửi là `1` (WSS từ chối giá trị 0: "height must larger than 0"). Trong WCS vẫn giữ giá trị gốc.
 - `urls` gồm mọi ảnh đã upload của kiện đó; kiện có 2 ảnh sẽ được gửi 2 lần, lần sau có đủ 2 link.
 - Thành công khi HTTP 2xx và (nếu body có `flag`) `flag = "1"`. Lỗi / timeout / flag khác 1 → thử lại theo backoff, ghi `LastError`.
 - Không gửi: ảnh Unmatched/Corrupt, kiện NoRead (`Wms.SkipBarcodes`), ảnh backfill (trừ khi `Wms.SendBackfill`).

@@ -125,7 +125,7 @@ namespace DwsImageSync
             {
                 ["parcel_code"] = payload.Barcode ?? "",
                 ["measurement_time_in_ms"] = ToUnixMilliseconds(payload.MeasurementTime ?? DateTime.Now),
-                ["weight"] = payload.Weight ?? 0,
+                ["weight"] = Dimension(payload.Weight),
                 ["height"] = Dimension(payload.Height),
                 ["width"] = Dimension(payload.Width),
                 ["length"] = Dimension(payload.Length),
@@ -134,7 +134,7 @@ namespace DwsImageSync
             return body.ToString(Formatting.None);
         }
 
-        /// <summary>WSS rejects a size of 0 ("height must larger than 0"): missing or &lt;= 0 is sent as 1.</summary>
+        /// <summary>WSS rejects 0 ("height must larger than 0"): a missing or &lt;= 0 weight / size is sent as 1.</summary>
         public static int Dimension(int? value)
         {
             return value.HasValue && value.Value > 0 ? value.Value : 1;

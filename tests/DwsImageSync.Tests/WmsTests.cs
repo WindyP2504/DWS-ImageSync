@@ -34,10 +34,10 @@ namespace DwsImageSync.Tests
             Assert.Equal(7, o.Count, "exactly the 7 API-2 fields");
 
             JObject empty = JObject.Parse(WssMeasurementClient.BuildJson(new ParcelImagePayload { Barcode = "X" }));
-            Assert.Equal(0, (int)empty["weight"], "missing weight sent as 0");
+            Assert.Equal(1, (int)empty["weight"], "missing weight sent as 1");
             Assert.True((int)empty["height"] == 1 && (int)empty["width"] == 1 && (int)empty["length"] == 1, "missing sizes sent as 1");
-            JObject zero = JObject.Parse(WssMeasurementClient.BuildJson(new ParcelImagePayload { Barcode = "X", Height = 0, Width = -5, Length = 482 }));
-            Assert.True((int)zero["height"] == 1 && (int)zero["width"] == 1 && (int)zero["length"] == 482, "0 or negative size sent as 1, real size kept");
+            JObject zero = JObject.Parse(WssMeasurementClient.BuildJson(new ParcelImagePayload { Barcode = "X", Weight = 0, Height = 0, Width = -5, Length = 482 }));
+            Assert.True((int)zero["weight"] == 1 && (int)zero["height"] == 1 && (int)zero["width"] == 1 && (int)zero["length"] == 482, "0 or negative size sent as 1, real size kept");
             Assert.Equal(0, ((JArray)empty["urls"]).Count, "urls is an empty list, not null");
 
             WssMeasurementClient.CheckResponse(200, "{\"flag\":\"1\",\"msg\":\"ok\"}");

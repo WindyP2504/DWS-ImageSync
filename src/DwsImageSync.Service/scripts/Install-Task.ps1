@@ -67,4 +67,4 @@ else {
 Write-Host "Created task $taskName (at startup + every 5 min if not running, no time limit)."
 Write-Host 'Start now:  Start-ScheduledTask DwsImageSync'
 Write-Host 'Status:     Get-ScheduledTask DwsImageSync | Get-ScheduledTaskInfo'
-Write-Host 'Stop:       Stop-ScheduledTask DwsImageSync'
+Write-Host 'Stop:       Disable-ScheduledTask DwsImageSync; Stop-ScheduledTask DwsImageSync   (Stop alone restarts within 5 min)'

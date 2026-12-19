@@ -85,13 +85,20 @@ Start-ScheduledTask DwsImageSync
 Get-Content C:\DwsImageSync\DwsImageSync-$(Get-Date -Format yyyy-MM-dd).txt -Wait -Tail 50
 ```
 - Mỗi ảnh: `UPLOAD` → `WMS` → `ARCHIVE`. Mỗi phút một dòng `SUMMARY` (hàng chờ, tốc độ, số file còn trên đĩa). Lỗi có `WARN` / `ERROR`.
+- Hoặc mở `DwsImageSync.Monitor.exe` để xem bằng giao diện (xem mục [Theo dõi](#theo-dõi)).
 - Trạng thái task: `Get-ScheduledTask DwsImageSync | Get-ScheduledTaskInfo`. Hàng chờ và lỗi trong DB: `sql\status.sql`.
-- Dừng: `Stop-ScheduledTask DwsImageSync`. Không mất dữ liệu: ảnh chỉ bị xóa sau khi upload đã xác minh, chạy lại sẽ làm tiếp.
-- Đổi config hoặc chép bản mới (giữ `appsettings.json`, và `s3-secret.dat` nếu có): dừng task, sửa/chép, rồi `Start-ScheduledTask DwsImageSync`.
+- Dừng: `Disable-ScheduledTask DwsImageSync; Stop-ScheduledTask DwsImageSync`. Chỉ `Stop-ScheduledTask` thì task tự chạy lại sau tối đa 5 phút (trigger canh chừng). Không mất dữ liệu: ảnh chỉ bị xóa sau khi upload đã xác minh, chạy lại sẽ làm tiếp.
+- Chạy lại: `Enable-ScheduledTask DwsImageSync; Start-ScheduledTask DwsImageSync`. Nút Dừng / Chạy trên cửa sổ theo dõi làm đúng hai việc này.
+- Đổi config hoặc chép bản mới (giữ `appsettings.json`, và `s3-secret.dat` nếu có): đóng cửa sổ theo dõi (nó giữ khóa các file `.dll`), dừng task, sửa/chép, rồi chạy lại.
 - Quay lại hoàn toàn: dừng task, khôi phục bản backup ở bước 3.
 
 ## Theo dõi
 
+- **Cửa sổ theo dõi**: mở `C:\DwsImageSync\DwsImageSync.Monitor.exe` (tạo shortcut ra Desktop cho tiện). Cửa sổ dùng chung `appsettings.json`, tự làm mới mỗi 5 giây và chỉ đọc dữ liệu: đóng hay mở lúc nào cũng không ảnh hưởng việc upload ở task nền.
+  - Trên cùng: **ĐANG CHẠY / ĐÃ DỪNG** (màu cam khi tiến trình còn chạy nhưng log ngừng ghi), cùng các ô số liệu: ảnh chờ xử lý, ảnh cũ chờ upload, chờ gửi WSS, lỗi, số ảnh đã upload / ghép được / gửi WSS trong hôm nay, lần upload gần nhất.
+  - Tab **Ảnh gần đây**: 200 ảnh mới nhất, tìm được theo barcode hoặc tên file. Chuột phải vào một dòng để copy link S3. Tab **Lỗi / đang thử lại** và tab **Log hôm nay**.
+  - Nút **Chạy / Dừng** điều khiển task `DwsImageSync`; cần mở cửa sổ bằng *Run as administrator*. Nút **Kiểm tra kết nối** chạy `DwsImageSync.exe check`.
+  - Người mở cửa sổ phải có quyền đọc DB. Với `Integrated Security=True`, đó là tài khoản Windows đang đăng nhập, nên cần cấp thêm: `GRANT SELECT ON dbo.DWS_IMAGE_SYNC TO [MÁY\TênUser];` (tài khoản admin SQL thì không cần).
 - Log: `DwsImageSync-yyyy-MM-dd.txt` cạnh `DwsImageSync.exe` (mỗi ngày một file, giữ `Log.RetentionDays` ngày; đổi chỗ bằng `Log.Folder`). Mỗi phút một dòng `SUMMARY`:
   `realtime waiting 0 | backfill waiting 200 (150 MB) | uploaded 85 in 60s (1.2 MB/s) | on disk 312450 files / 248 GB, ETA ~2d9h | ...`
 - SQL: `sql/status.sql` (hàng đợi theo trạng thái, số upload theo ngày, lỗi gần nhất, tra link theo barcode).

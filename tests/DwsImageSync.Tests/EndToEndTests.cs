@@ -217,6 +217,18 @@ namespace DwsImageSync.Tests
             // Count from the test start: the fake clock moves ~3 h ahead and may pass midnight.
             SyncSummary summary = repo.GetSummary(now, started.AddMinutes(-1));
             Assert.True(summary.Failed >= 1 && summary.UploadedLastInterval >= 6, "summary counts");
+
+            // Monitor window queries (read-only).
+            var monitor = new MonitorQueries(connectionString);
+            MonitorSummary ms = monitor.Summary(started);
+            Assert.True(ms.FailedOnDisk >= 1 && ms.UploadedToday >= 6 && ms.MatchedToday >= 4 && ms.SentToWssToday >= 3 && ms.LastUploadAt.HasValue,
+                "monitor summary counts");
+            List<MonitorImageRow> latest = monitor.RecentImages(50, null);
+            Assert.True(latest.Count >= 8 && latest[0].Id > latest[latest.Count - 1].Id, "monitor lists newest images first");
+            List<MonitorImageRow> found = monitor.RecentImages(50, "FAILME");
+            Assert.True(found.Count == 1 && found[0].Status == SyncStatus.Failed, "monitor search by barcode");
+            Assert.Equal(0, monitor.RecentImages(50, "NO_SUCH_%CODE").Count, "search text is not a LIKE pattern");
+            Assert.True(monitor.Problems(50).Exists(r => r.Id == found[0].Id), "failed image listed under problems");
         }
 
         private void DrainUploads()

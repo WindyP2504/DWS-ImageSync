@@ -17,6 +17,8 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tools", "tools", "{6A1F7C0E
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "WssSimulator", "tools\WssSimulator\WssSimulator.csproj", "{B3E2D9A4-1C7F-4E8B-A5D6-2F9C8E7B1A03}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "DwsImageSync.Monitor", "src\DwsImageSync.Monitor\DwsImageSync.Monitor.csproj", "{C7A1E5B2-4D3F-4A9E-8B61-0F2D7C9E3A14}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -39,11 +41,16 @@ Global
 		{B3E2D9A4-1C7F-4E8B-A5D6-2F9C8E7B1A03}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{B3E2D9A4-1C7F-4E8B-A5D6-2F9C8E7B1A03}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{B3E2D9A4-1C7F-4E8B-A5D6-2F9C8E7B1A03}.Release|Any CPU.Build.0 = Release|Any CPU
+		{C7A1E5B2-4D3F-4A9E-8B61-0F2D7C9E3A14}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{C7A1E5B2-4D3F-4A9E-8B61-0F2D7C9E3A14}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{C7A1E5B2-4D3F-4A9E-8B61-0F2D7C9E3A14}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{C7A1E5B2-4D3F-4A9E-8B61-0F2D7C9E3A14}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
 	EndGlobalSection
 	GlobalSection(NestedProjects) = preSolution
+		{C7A1E5B2-4D3F-4A9E-8B61-0F2D7C9E3A14} = {79EAFFC6-93DF-565A-A7BF-2A8110BE7C8F}
 		{B3E2D9A4-1C7F-4E8B-A5D6-2F9C8E7B1A03} = {6A1F7C0E-3B2D-4C55-9E1A-7D2B9C4E5F01}
 		{3FD5AFCC-EF3C-5A8D-969E-DA92207E0566} = {79EAFFC6-93DF-565A-A7BF-2A8110BE7C8F}
 		{86087CAE-5559-5915-85B3-6FD6F7CE4A03} = {79EAFFC6-93DF-565A-A7BF-2A8110BE7C8F}

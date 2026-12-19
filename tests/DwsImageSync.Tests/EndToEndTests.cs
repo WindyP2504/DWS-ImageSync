@@ -107,7 +107,7 @@ namespace DwsImageSync.Tests
             // The parcel arrives late in WCS: matched on the retry.
             long lateTrack = InsertTrack("WCS_TRACK", "LATECODE", t.AddSeconds(5), null);
             // Same code already on S3 that day from another scan: must not be overwritten.
-            string dayFolder = "DWSA1/" + t.ToString("yyyy'/'MM'/'dd", CultureInfo.InvariantCulture) + "/";
+            string dayFolder = "DWSA1/" + t.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) + "/";
             store.Objects[dayFolder + "LATECODE.jpg"] = new byte[] { 1, 2, 3 };
             now = now.AddSeconds(30);
             new Matcher(ctx).RunOnce();
@@ -124,7 +124,7 @@ namespace DwsImageSync.Tests
             Assert.True(Row(matched).S3Url.StartsWith("https://s3-north1.viettelidc.com.vn/kv2-images-test/DWSA1/"), "url saved");
             Assert.True(Row(corrupt).ObjectKey.StartsWith("corrupt/DWSA1/"), "corrupt prefix");
             Assert.True(Row(noRead).ObjectKey.StartsWith("unmatched/DWSA1/"), "unmatched prefix");
-            Assert.True(Row(oldMatched).ObjectKey.StartsWith("DWSA1/" + tOld.ToString("yyyy'/'MM'/'dd", CultureInfo.InvariantCulture)), "old image keyed by its own day");
+            Assert.True(Row(oldMatched).ObjectKey.StartsWith("DWSA1/" + tOld.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)), "old image keyed by its own day");
             string json = Scalar("SELECT ImageUrlsJson FROM dbo.WCS_MEASUREMENT_UPLOAD WHERE TrackId=" + frameTrack) as string;
             Assert.True(json != null && json.Contains(Row(matched).S3Url), "ImageUrlsJson updated");
 

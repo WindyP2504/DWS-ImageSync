@@ -7,11 +7,11 @@ namespace DwsImageSync
 {
     /// <summary>
     /// S3 object keys:
-    ///   matched:   [prefix/]DWSA1/2026/12/18/&lt;BARCODE&gt;.jpg  (WCS_TRACK.BARCODE = code WSS returned;
+    ///   matched:   [prefix/]DWSA1/2026-12-18/&lt;BARCODE&gt;.jpg  (WCS_TRACK.BARCODE = code WSS returned;
     ///              2nd, 3rd image or same code again that day: &lt;BARCODE&gt;_2.jpg, _3 ...)
-    ///   matched, parcel row without usable barcode: [prefix/]DWSA1/2026/12/18/&lt;TrackId&gt;_&lt;original name&gt;
-    ///   unmatched: [prefix/]unmatched/DWSA1/2026/12/18/&lt;original name&gt;
-    ///   corrupt:   [prefix/]corrupt/DWSA1/2026/12/18/&lt;original name&gt;
+    ///   matched, parcel row without usable barcode: [prefix/]DWSA1/2026-12-18/&lt;TrackId&gt;_&lt;original name&gt;
+    ///   unmatched: [prefix/]unmatched/DWSA1/2026-12-18/&lt;original name&gt;
+    ///   corrupt:   [prefix/]corrupt/DWSA1/2026-12-18/&lt;original name&gt;
     /// Characters outside A-Z a-z 0-9 . _ - become '_' so the links need no special encoding
     /// ('+' between barcodes would otherwise be read as a space by some clients).
     /// </summary>
@@ -29,7 +29,7 @@ namespace DwsImageSync
             else if (kind != MatchKind.Matched) throw new ArgumentException("Image has not been matched yet.", nameof(kind));
 
             key.Append(Sanitize(deviceName)).Append('/')
-               .Append(day.ToString("yyyy'/'MM'/'dd", CultureInfo.InvariantCulture)).Append('/');
+               .Append(day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)).Append('/');
 
             string name = Sanitize(fileName);
             if (kind == MatchKind.Matched)
@@ -55,7 +55,7 @@ namespace DwsImageSync
             string cleanPrefix = (prefix ?? string.Empty).Trim().Trim('/');
             if (cleanPrefix.Length > 0) key.Append(cleanPrefix).Append('/');
             key.Append(Sanitize(deviceName)).Append('/')
-               .Append(day.ToString("yyyy'/'MM'/'dd", CultureInfo.InvariantCulture)).Append('/');
+               .Append(day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)).Append('/');
 
             string extension = System.IO.Path.GetExtension(fileName ?? string.Empty).ToLowerInvariant();
             if (extension.Length < 2 || Sanitize(extension.Substring(1)) != extension.Substring(1)) extension = ".jpg";

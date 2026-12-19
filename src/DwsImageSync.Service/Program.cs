@@ -132,7 +132,7 @@ Install: scripts\Install-Service.ps1 (as Administrator).";
                     store.CheckAccess(CancellationToken.None);
                 }
                 Pass("S3: bucket '" + settings.S3.Bucket + "' reachable at " + settings.S3.ServiceUrl);
-                Pass("  Links will look like " + ObjectKeyBuilder.Url(settings.S3.LinkBase(), "DWSA1/2026/12/18/123456_BARCODE_20261218005828.jpg"));
+                Pass("  Links will look like " + ObjectKeyBuilder.Url(settings.S3.LinkBase(), "DWSA1/2026-12-18/160093715993-7F18.jpg"));
             }
             catch (Exception ex)
             {

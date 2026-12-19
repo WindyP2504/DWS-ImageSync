@@ -23,10 +23,10 @@ Object key trên S3:
 
 | Loại | Key |
 |---|---|
-| Ghép được | `DWSA1/2026/12/18/160093715993-7F18.jpg`: tên = `WCS_TRACK.BARCODE` (mã WSS trả ở API-1) |
+| Ghép được | `DWSA1/2026-12-18/160093715993-7F18.jpg`: tên = `WCS_TRACK.BARCODE` (mã WSS trả ở API-1) |
 | Ảnh thứ 2, 3 của kiện, hoặc cùng mã quét lại trong ngày | `160093715993-7F18_2.jpg`, `_3.jpg` … (không ghi đè ảnh đã có trên S3) |
-| Không ghép được | `unmatched/DWSA1/2026/12/18/<tên file>` |
-| Ảnh cụt | `corrupt/DWSA1/2026/12/18/<tên file>` |
+| Không ghép được | `unmatched/DWSA1/2026-12-18/<tên file>` |
+| Ảnh cụt | `corrupt/DWSA1/2026-12-18/<tên file>` |
 
 Ký tự ngoài `A-Z a-z 0-9 . _ -` (ví dụ `+`) được đổi thành `_`. Tên file gốc vẫn lưu trong DB (`DWS_IMAGE_SYNC.FileName`). Kiện không có barcode dùng được (rỗng, NOREAD…) giữ kiểu tên cũ `<TrackId>_<tên file gốc>`. Ảnh bị upload lại (file thay đổi) giữ nguyên tên đã dùng.
 
@@ -171,7 +171,7 @@ Mỗi ảnh đã upload của kiện đã ghép (`MatchKind = 1`) tạo một l�
 ```json
 { "parcel_code": "<WCS_TRACK.BARCODE>", "measurement_time_in_ms": 1766019531000,
   "weight": 9060, "height": 263, "width": 281, "length": 482,
-  "urls": ["https://s3-north1.viettelidc.com.vn/kv2-images-test/DWSA1/2026/12/18/..."] }
+  "urls": ["https://s3-north1.viettelidc.com.vn/kv2-images-test/DWSA1/2026-12-18/..."] }
 ```
 
 - `parcel_code` là mã WSS đã chọn ở API-1 (WCS ghi vào `WCS_TRACK.BARCODE`).

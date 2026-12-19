@@ -23,11 +23,12 @@ Object key trên S3:
 
 | Loại | Key |
 |---|---|
-| Ghép được | `DWSA1/2026/12/18/<TrackId>_00402XG270032_160093715993-7F18_20261218005828.jpg` |
+| Ghép được | `DWSA1/2026/12/18/160093715993-7F18.jpg`: tên = `WCS_TRACK.BARCODE` (mã WSS trả ở API-1) |
+| Ảnh thứ 2, 3 của kiện, hoặc cùng mã quét lại trong ngày | `160093715993-7F18_2.jpg`, `_3.jpg` … (không ghi đè ảnh đã có trên S3) |
 | Không ghép được | `unmatched/DWSA1/2026/12/18/<tên file>` |
 | Ảnh cụt | `corrupt/DWSA1/2026/12/18/<tên file>` |
 
-Ký tự ngoài `A-Z a-z 0-9 . _ -` (ví dụ `+`) được đổi thành `_`. Tên file gốc vẫn lưu trong DB.
+Ký tự ngoài `A-Z a-z 0-9 . _ -` (ví dụ `+`) được đổi thành `_`. Tên file gốc vẫn lưu trong DB (`DWS_IMAGE_SYNC.FileName`). Kiện không có barcode dùng được (rỗng, NOREAD…) giữ kiểu tên cũ `<TrackId>_<tên file gốc>`. Ảnh bị upload lại (file thay đổi) giữ nguyên tên đã dùng.
 
 **Hai luồng upload**: realtime (ảnh mới, ưu tiên) và backfill (ảnh cũ, từ ngày cũ nhất). Ảnh cũ chỉ được đăng ký dần (tối đa `Upload.BackfillMaxPending` chờ cùng lúc), có thể giới hạn MB/s và khung giờ, và mặc định không gửi WMS.
 

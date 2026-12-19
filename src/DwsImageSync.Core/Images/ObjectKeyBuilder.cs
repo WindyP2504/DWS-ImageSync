@@ -7,7 +7,9 @@ namespace DwsImageSync
 {
     /// <summary>
     /// S3 object keys:
-    ///   matched:   [prefix/]DWSA1/2026/12/18/&lt;TrackId&gt;_&lt;original name&gt;
+    ///   matched:   [prefix/]DWSA1/2026/12/18/&lt;BARCODE&gt;.jpg  (WCS_TRACK.BARCODE = code WSS returned;
+    ///              2nd, 3rd image or same code again that day: &lt;BARCODE&gt;_2.jpg, _3 ...)
+    ///   matched, parcel row without usable barcode: [prefix/]DWSA1/2026/12/18/&lt;TrackId&gt;_&lt;original name&gt;
     ///   unmatched: [prefix/]unmatched/DWSA1/2026/12/18/&lt;original name&gt;
     ///   corrupt:   [prefix/]corrupt/DWSA1/2026/12/18/&lt;original name&gt;
     /// Characters outside A-Z a-z 0-9 . _ - become '_' so the links need no special encoding
@@ -42,6 +44,25 @@ namespace DwsImageSync
             }
             key.Append(name);
             return key.ToString();
+        }
+
+        /// <summary>Matched image named after the parcel barcode. sequence 1 = "BARCODE.jpg", 2 = "BARCODE_2.jpg".</summary>
+        public static string BuildForBarcode(string prefix, string deviceName, DateTime day, string barcode, int sequence, string fileName)
+        {
+            if (string.IsNullOrWhiteSpace(barcode)) throw new ArgumentException("Barcode is required.", nameof(barcode));
+            if (sequence < 1) throw new ArgumentOutOfRangeException(nameof(sequence));
+            var key = new StringBuilder();
+            string cleanPrefix = (prefix ?? string.Empty).Trim().Trim('/');
+            if (cleanPrefix.Length > 0) key.Append(cleanPrefix).Append('/');
+            key.Append(Sanitize(deviceName)).Append('/')
+               .Append(day.ToString("yyyy'/'MM'/'dd", CultureInfo.InvariantCulture)).Append('/');
+
+            string extension = System.IO.Path.GetExtension(fileName ?? string.Empty).ToLowerInvariant();
+            if (extension.Length < 2 || Sanitize(extension.Substring(1)) != extension.Substring(1)) extension = ".jpg";
+            string name = Sanitize(barcode.Trim());
+            if (name.Length > MaxNameLength) name = name.Substring(0, MaxNameLength);
+            if (sequence > 1) name += "_" + sequence.ToString(CultureInfo.InvariantCulture);
+            return key.Append(name).Append(extension).ToString();
         }
 
         public static string Sanitize(string value)

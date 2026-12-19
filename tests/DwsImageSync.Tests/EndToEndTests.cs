@@ -78,6 +78,7 @@ namespace DwsImageSync.Tests
             long failTrack = InsertTrack("WCS_TRACK", "FAILME", t.AddSeconds(10), null);
 
             string matched = Img(today, "00402XG270032+160093715993-7F18", t);
+            string matchedSecond = Img(today, "00402XG270032+160093715993-7F18", t.AddSeconds(1)); // 2nd image, same parcel
             string corrupt = Img(today, "CUT123", t, truncated: true);
             string noRead = Img(today, "NOREAD", t);
             string waiting = Img(today, "LATECODE", t);
@@ -89,7 +90,7 @@ namespace DwsImageSync.Tests
             store.FailPut = k => k.Contains("FAILME");
 
             var scanner = new Scanner(ctx);
-            Assert.Equal(5, scanner.ScanRecent(), "recent files registered (.uploading ignored)");
+            Assert.Equal(6, scanner.ScanRecent(), "recent files registered (.uploading ignored)");
             Assert.Equal(0, scanner.ScanRecent(), "second scan registers nothing new");
             Assert.Equal(2, scanner.ScanBackfill(), "old files registered by backfill scan");
             Assert.True(Row(oldMatched).IsBackfill && !Row(matched).IsBackfill, "lanes assigned by age");
@@ -105,6 +106,9 @@ namespace DwsImageSync.Tests
 
             // The parcel arrives late in WCS: matched on the retry.
             long lateTrack = InsertTrack("WCS_TRACK", "LATECODE", t.AddSeconds(5), null);
+            // Same code already on S3 that day from another scan: must not be overwritten.
+            string dayFolder = "DWSA1/" + t.ToString("yyyy'/'MM'/'dd", CultureInfo.InvariantCulture) + "/";
+            store.Objects[dayFolder + "LATECODE.jpg"] = new byte[] { 1, 2, 3 };
             now = now.AddSeconds(30);
             new Matcher(ctx).RunOnce();
             Assert.Equal(lateTrack, Row(waiting).TrackId.Value, "late parcel matched on retry");
@@ -112,8 +116,10 @@ namespace DwsImageSync.Tests
             DrainUploads();
             Assert.Equal(SyncStatus.Uploaded, Row(matched).Status, "uploaded");
             string key = Row(matched).ObjectKey;
-            Assert.Equal("DWSA1/" + t.ToString("yyyy'/'MM'/'dd", CultureInfo.InvariantCulture) + "/" + frameTrack + "_00402XG270032_160093715993-7F18_" +
-                         t.ToString("yyyyMMddHHmmss", CultureInfo.InvariantCulture) + ".jpg", key, "matched object key");
+            Assert.Equal(dayFolder + "SELECTED-BY-WMS.jpg", key, "matched image named after WCS_TRACK.BARCODE (code chosen by WSS)");
+            Assert.Equal(dayFolder + "SELECTED-BY-WMS_2.jpg", Row(matchedSecond).ObjectKey, "second image of the parcel numbered");
+            Assert.Equal(dayFolder + "LATECODE_2.jpg", Row(waiting).ObjectKey, "existing object with that name kept, next number used");
+            Assert.True(store.Objects[dayFolder + "LATECODE.jpg"].Length == 3, "earlier object not overwritten");
             Assert.True(store.Objects.ContainsKey(key), "object stored");
             Assert.True(Row(matched).S3Url.StartsWith("https://s3-north1.viettelidc.com.vn/kv2-images-test/DWSA1/"), "url saved");
             Assert.True(Row(corrupt).ObjectKey.StartsWith("corrupt/DWSA1/"), "corrupt prefix");
@@ -136,13 +142,15 @@ namespace DwsImageSync.Tests
             File.SetLastWriteTime(matched, now.AddSeconds(-5));
 
             Assert.True(new WmsSender(ctx).RunOnce() > 0, "WMS step ran");
-            Assert.Equal(2, wms.Sent.Count, "only realtime matched images go to WMS (backfill not sent)");
+            Assert.Equal(3, wms.Sent.Count, "only realtime matched images go to WMS (backfill not sent)");
             Assert.True(wms.Sent.Any(p => p.TrackId == frameTrack && p.Barcode == "SELECTED-BY-WMS" && p.Weight == 9060), "payload has WCS data");
             ParcelImagePayload sent = wms.Sent.First(p => p.TrackId == frameTrack);
-            Assert.True(sent.Urls != null && sent.Urls.Count == 1 && sent.Urls[0] == Row(matched).S3Url, "payload lists the parcel's S3 link");
+            ParcelImagePayload sentLast = wms.Sent.Last(p => p.TrackId == frameTrack);
+            Assert.True(sentLast.Urls != null && sentLast.Urls.Count == 2 && sentLast.Urls.Contains(Row(matched).S3Url) &&
+                        sentLast.Urls.Contains(Row(matchedSecond).S3Url), "payload lists both S3 links of the parcel");
             Assert.True(Math.Abs((sent.MeasurementTime.Value - t.AddSeconds(23)).TotalMilliseconds) < 10,
                 "measurement time = WCS_TRACK.CREATE_TIME (DATETIME rounds to ~3 ms)");
-            Assert.Equal(2, Convert.ToInt32(Scalar("SELECT COUNT(*) FROM dbo.DWS_IMAGE_SYNC WHERE Status=3 AND WmsSentAt IS NOT NULL")), "sent rows Done with WmsSentAt");
+            Assert.Equal(3, Convert.ToInt32(Scalar("SELECT COUNT(*) FROM dbo.DWS_IMAGE_SYNC WHERE Status=3 AND WmsSentAt IS NOT NULL")), "sent rows Done with WmsSentAt");
 
             // No PLC CONFIRM: the parcel moves to WCS_TRACK_HIS once its image is done.
             Assert.Equal(0, Count("WCS_TRACK", frameTrack), "sent parcel left WCS_TRACK");
@@ -156,7 +164,7 @@ namespace DwsImageSync.Tests
             new Cleanup(ctx).RunOnce();
             Assert.True(File.Exists(matched), "changed file kept");
             Assert.Equal(SyncStatus.ReadyToUpload, Row(matched).Status, "changed file queued again");
-            foreach (string f in new[] { corrupt, noRead, waiting, oldMatched, oldUnmatched })
+            foreach (string f in new[] { matchedSecond, corrupt, noRead, waiting, oldMatched, oldUnmatched })
             {
                 Assert.True(!File.Exists(f), "deleted after verified upload: " + Path.GetFileName(f));
                 Assert.True(Row(f, true).DeletedAt.HasValue, "DeletedAt set: " + Path.GetFileName(f));

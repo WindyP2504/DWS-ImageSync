@@ -61,8 +61,10 @@ $simConfig | ConvertTo-Json -Depth 10 | Set-Content $simConfigPath -Encoding UTF
 Write-Host "API-2 mode: $Api2Mode"
 
 Step "Database $Database on $Server"
-$recreate = if ($KeepDatabase) { @() } else { @("--recreate") }
-& $simExe setup-db --connection $connection @recreate --sync-sql (Join-Path $repo "sql\01_DWS_IMAGE_SYNC.sql")
+# Build the list explicitly: "if" output of a one-item array is unrolled to a plain string in PowerShell 5.1.
+[string[]]$recreate = @()
+if (-not $KeepDatabase) { $recreate += "--recreate" }
+& $simExe setup-db --connection $connection $recreate --sync-sql (Join-Path $repo "sql\01_DWS_IMAGE_SYNC.sql")
 if ($LASTEXITCODE -ne 0) { throw "setup-db failed" }
 
 $sim = $null

@@ -122,7 +122,10 @@ namespace DwsImageSync
                         }
 
                         DateTime keyDay = (parsed.CaptureTime ?? folder.Date).Date;
-                        string key = ObjectKeyBuilder.Build(settings.S3.KeyPrefix, kind, device.Name, keyDay, track != null ? track.Id : (long?)null, file.Name);
+                        string key = kind == MatchKind.Matched && track != null && !string.IsNullOrWhiteSpace(track.Barcode) &&
+                                     !settings.Wms.IsSkippedBarcode(track.Barcode.Trim())
+                            ? ObjectKeyBuilder.BuildForBarcode(settings.S3.KeyPrefix, device.Name, keyDay, track.Barcode, 1, file.Name)
+                            : ObjectKeyBuilder.Build(settings.S3.KeyPrefix, kind, device.Name, keyDay, track != null ? track.Id : (long?)null, file.Name);
                         csv.WriteLine(string.Join(",", new[]
                         {
                             Csv(folder.DwsIp + "/" + folder.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)),

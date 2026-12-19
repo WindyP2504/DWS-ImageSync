@@ -142,6 +142,20 @@ WHERE NOT EXISTS (SELECT 1 FROM dbo.DWS_IMAGE_SYNC WITH (UPDLOCK, HOLDLOCK)
         }
 
         /// <summary>S3 links of every uploaded image matched to this parcel, oldest first.</summary>
+        /// <summary>1 for the first matched image of this parcel (by Id), 2 for the second ... Stable across retries.</summary>
+        public int ImageNumberForTrack(ImageRecord record)
+        {
+            if (!record.TrackId.HasValue) return 1;
+            const string sql = @"SELECT COUNT(*) FROM dbo.DWS_IMAGE_SYNC WHERE TrackId=@TrackId AND MatchKind=1 AND Id<@Id;";
+            using (SqlConnection conn = Open())
+            using (var cmd = Command(conn, sql))
+            {
+                cmd.Parameters.Add("@TrackId", SqlDbType.BigInt).Value = record.TrackId.Value;
+                cmd.Parameters.Add("@Id", SqlDbType.BigInt).Value = record.Id;
+                return Convert.ToInt32(cmd.ExecuteScalar()) + 1;
+            }
+        }
+
         public List<string> UploadedUrlsForTrack(long trackId)
         {
             const string sql = @"

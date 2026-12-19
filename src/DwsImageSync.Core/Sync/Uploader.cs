@@ -38,6 +38,39 @@ namespace DwsImageSync
             return true;
         }
 
+        /// <summary>
+        /// Matched: "&lt;BARCODE&gt;.jpg", the parcel barcode in WCS (the code WSS returned).
+        /// More images of the parcel get _2, _3 (numbered by Id, so a retry keeps its name).
+        /// If that name is already used on S3 by a different image (same code scanned again
+        /// that day) the next number is taken, so nothing is overwritten.
+        /// </summary>
+        private string ChooseKey(ImageRecord record, string md5Hex, CancellationToken token)
+        {
+            // Uploaded before and queued again (file changed on disk): replace that same object.
+            if (!string.IsNullOrEmpty(record.ObjectKey)) return record.ObjectKey;
+
+            string prefix = ctx.Settings.S3.KeyPrefix;
+            if (record.MatchKind == MatchKind.Matched && record.TrackId.HasValue)
+            {
+                TrackInfo track = ctx.Tracks.Get(record.TrackId.Value);
+                string barcode = track == null ? null : (track.Barcode ?? string.Empty).Trim();
+                if (!string.IsNullOrEmpty(barcode) && !ctx.Settings.Wms.IsSkippedBarcode(barcode))
+                {
+                    int number = ctx.Repository.ImageNumberForTrack(record);
+                    for (int attempt = 0; attempt < 100; attempt++, number++)
+                    {
+                        string candidate = ObjectKeyBuilder.BuildForBarcode(prefix, record.DeviceName, record.KeyDay, barcode, number, record.FileName);
+                        StoredObjectInfo existing = ctx.Store.Head(candidate, token);
+                        if (existing == null) return candidate;
+                        string etag = (existing.ETag ?? string.Empty).Trim('"');
+                        if (string.Equals(etag, md5Hex, StringComparison.OrdinalIgnoreCase)) return candidate; // our own earlier upload
+                    }
+                    ctx.Log.Warn("UPLOAD", "No free name for barcode " + barcode + ", using the original file name: " + record.FileName);
+                }
+            }
+            return ObjectKeyBuilder.Build(prefix, record.MatchKind, record.DeviceName, record.KeyDay, record.TrackId, record.FileName);
+        }
+
         private void Process(ImageRecord record, CancellationToken token)
         {
             DateTime now = ctx.Now;
@@ -58,8 +91,7 @@ namespace DwsImageSync
                 byte[] md5 = ComputeMd5(record.FilePath);
                 string md5Hex = ToHex(md5);
 
-                key = ObjectKeyBuilder.Build(ctx.Settings.S3.KeyPrefix, record.MatchKind, record.DeviceName, record.KeyDay,
-                    record.TrackId, record.FileName);
+                key = ChooseKey(record, md5Hex, token);
                 string contentType = ImageIntegrity.ContentType(Path.GetExtension(record.FileName));
 
                 if (lane == WorkLane.Backfill) limiter.Acquire(size, token);

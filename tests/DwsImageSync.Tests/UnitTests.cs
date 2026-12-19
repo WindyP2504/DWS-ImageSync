@@ -94,6 +94,10 @@ namespace DwsImageSync.Tests
             string name = "00402XG270032+160093715993-7F18_20261218005828.jpg";
             Assert.Equal("DWSA1/2026/12/18/9876_00402XG270032_160093715993-7F18_20261218005828.jpg",
                 ObjectKeyBuilder.Build("", MatchKind.Matched, "DWSA1", day, 9876, name), "matched key");
+            Assert.Equal("DWSA1/2026/12/18/160093715993-7F18.jpg",
+                ObjectKeyBuilder.BuildForBarcode("", "DWSA1", day, "160093715993-7F18", 1, name), "named after the barcode");
+            Assert.Equal("kv2/DWSA1/2026/12/18/154479669217_2.png",
+                ObjectKeyBuilder.BuildForBarcode("kv2", "DWSA1", day, " 154479669217 ", 2, "x.PNG"), "second image numbered, extension kept");
             Assert.Equal("kv2/unmatched/DWSA1/2026/12/18/NOREAD_20261218005828.jpg",
                 ObjectKeyBuilder.Build("/kv2/", MatchKind.Unmatched, "DWSA1", day, null, "NOREAD_20261218005828.jpg"), "unmatched key with prefix");
             Assert.True(ObjectKeyBuilder.Build("", MatchKind.Corrupt, "DWSA1", day, null, name).StartsWith("corrupt/DWSA1/2026/12/18/"), "corrupt key");

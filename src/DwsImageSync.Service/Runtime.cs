@@ -26,7 +26,8 @@ namespace DwsImageSync.Service
         {
             AppSettings settings = AppSettings.Load(settingsPath);
             var log = new FileLog(settings.ResolvePath(settings.Log.Folder), settings.Log.RetentionDays, echoToConsole);
-            S3Credentials credentials = SecretStore.Load(settings.ResolvePath(settings.S3.SecretFile));
+            string keySource;
+            S3Credentials credentials = SecretStore.Resolve(settings, out keySource);
             var store = new S3ObjectStore(settings.S3, credentials);
             IWmsImageNotifier wms = settings.Wms.IsMeasurement
                 ? (IWmsImageNotifier)new WssMeasurementClient(settings.Wms, log)
@@ -34,6 +35,7 @@ namespace DwsImageSync.Service
             var context = new SyncContext(settings, log, new SyncRepository(settings.ConnectionString),
                 new SqlTrackLookup(settings.ConnectionString), store, wms, null);
             log.Info("START", "DwsImageSync " + typeof(Runtime).Assembly.GetName().Version + " using " + settingsPath);
+            log.Info("START", "S3 key from " + keySource);
             log.Info("START", settings.Wms.IsMeasurement
                 ? "WMS: Measurement API " + settings.Wms.Url + (settings.Wms.SendBackfill ? " (backfill included)" : " (realtime only)")
                 : "WMS: off (Mode None)");

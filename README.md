@@ -40,12 +40,9 @@ Ví dụ dưới đây: thư mục cài `C:\DwsImageSync`, DB `KV2_WCS` trên `.
 ### 1. Chép chương trình
 Trên máy dev: `.\Build.ps1 -Configuration Release -RunTests -Deploy E:\deploy\DwsImageSync`, rồi chép cả thư mục đó sang server thành `C:\DwsImageSync` (có sẵn `appsettings.json`, `sql\`, `scripts\`).
 
-Lưu khóa S3 trên chính server (khóa mã hóa theo máy, không copy `s3-secret.dat` từ máy khác), xong xóa `SecretKey.txt`:
-```powershell
-C:\DwsImageSync\DwsImageSync.exe set-secret --from-file C:\path\SecretKey.txt
-```
-
 ### 2. Sửa `C:\DwsImageSync\appsettings.json`
+- `S3.AccessKey`, `S3.SecretKey`: Access Key ID và Secret Key Viettel cấp (trong `SecretKey.txt`: `SecretName` là Access Key ID). Phải điền đủ cả hai. Khóa nằm dạng chữ thường: không gửi file này cho người khác, không commit, chỉ để trên server.
+  Muốn khóa không nằm trong JSON thì để trống hai ô này và chạy `DwsImageSync.exe set-secret --from-file C:\path\SecretKey.txt` trên server: khóa được mã hóa vào `s3-secret.dat`, chỉ máy đó đọc được.
 - `ImageRoot`: ô **Root** của WCS-FTP-DWS (bắt buộc sửa).
 - `ConnectionString`: DB WCS.
 - `Devices`: tên thư mục IP thật → `DWSA1` / `DWSA2`. Mọi thư mục cùng cấp trong Root đều được coi là thiết bị.
@@ -89,7 +86,7 @@ Get-Content C:\DwsImageSync\logs\$(Get-Date -Format yyyy-MM-dd).log -Wait -Tail 
 - Mỗi ảnh: `UPLOAD` → `WMS` → `ARCHIVE`. Mỗi phút một dòng `SUMMARY` (hàng chờ, tốc độ, số file còn trên đĩa). Lỗi có `WARN` / `ERROR`.
 - Trạng thái task: `Get-ScheduledTask DwsImageSync | Get-ScheduledTaskInfo`. Hàng chờ và lỗi trong DB: `sql\status.sql`.
 - Dừng: `Stop-ScheduledTask DwsImageSync`. Không mất dữ liệu: ảnh chỉ bị xóa sau khi upload đã xác minh, chạy lại sẽ làm tiếp.
-- Đổi config hoặc chép bản mới (giữ `appsettings.json`, `s3-secret.dat`): dừng task, sửa/chép, rồi `Start-ScheduledTask DwsImageSync`.
+- Đổi config hoặc chép bản mới (giữ `appsettings.json`, và `s3-secret.dat` nếu có): dừng task, sửa/chép, rồi `Start-ScheduledTask DwsImageSync`.
 - Quay lại hoàn toàn: dừng task, khôi phục bản backup ở bước 3.
 
 ## Theo dõi
@@ -111,6 +108,7 @@ Get-Content C:\DwsImageSync\logs\$(Get-Date -Format yyyy-MM-dd).log -Wait -Tail 
 | `Upload.BackfillWindow` | "" | Ví dụ `22:00-06:00`; rỗng = cả ngày |
 | `Upload.BackfillFromDate` | null | Bỏ qua thư mục ngày cũ hơn ngày này |
 | `Cleanup.DeleteLocalAfterUpload` | true | Xóa ảnh local sau upload đã xác minh |
+| `S3.AccessKey` / `S3.SecretKey` | "" | Khóa S3. Trống cả hai = đọc `S3.SecretFile` (mã hóa, tạo bằng `set-secret`) |
 | `S3.ObjectAcl` | "" | `public-read` nếu WMS cần link mở công khai |
 | `S3.PublicBaseUrl` | "" | Gốc link; rỗng = `ServiceUrl/Bucket` |
 | `Measurement.UpdateImageUrlsJson` | false | Ghi thêm link vào `WCS_MEASUREMENT_UPLOAD.ImageUrlsJson` |

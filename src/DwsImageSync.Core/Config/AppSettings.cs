@@ -101,6 +101,8 @@ namespace DwsImageSync
             if (!string.IsNullOrWhiteSpace(S3.ObjectAcl) && S3.ObjectAcl != "private" && S3.ObjectAcl != "public-read")
                 errors.Add("S3.ObjectAcl must be empty, \"private\" or \"public-read\".");
             if (S3.TimeoutSeconds < 10) errors.Add("S3.TimeoutSeconds must be >= 10.");
+            if (string.IsNullOrWhiteSpace(S3.AccessKey) != string.IsNullOrWhiteSpace(S3.SecretKey))
+                errors.Add("S3.AccessKey and S3.SecretKey must both be filled in, or both left empty to use S3.SecretFile.");
             if (Scan.IntervalSeconds < 1) errors.Add("Scan.IntervalSeconds must be >= 1.");
             if (Scan.BackfillScanIntervalSeconds < 1) errors.Add("Scan.BackfillScanIntervalSeconds must be >= 1.");
             if (Scan.MinFileAgeSeconds < 0) errors.Add("Scan.MinFileAgeSeconds must be >= 0.");
@@ -168,7 +170,18 @@ namespace DwsImageSync
         public string PublicBaseUrl { get; set; } = "";
         /// <summary>Empty (bucket default), "private" or "public-read".</summary>
         public string ObjectAcl { get; set; } = "";
+        /// <summary>
+        /// Optional key pair in clear text. When both are set they are used and SecretFile is ignored;
+        /// when both are empty the encrypted SecretFile is read. Never commit a file with these filled in.
+        /// </summary>
+        public string AccessKey { get; set; } = "";
+        public string SecretKey { get; set; } = "";
         public string SecretFile { get; set; } = "s3-secret.dat";
+
+        public bool HasKeysInSettings
+        {
+            get { return !string.IsNullOrWhiteSpace(AccessKey) && !string.IsNullOrWhiteSpace(SecretKey); }
+        }
         public string AuthenticationRegion { get; set; } = "";
         public int TimeoutSeconds { get; set; } = 300;
         public bool VerifyAfterUpload { get; set; } = true;

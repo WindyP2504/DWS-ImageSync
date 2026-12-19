@@ -38,10 +38,23 @@ namespace DwsImageSync
             else File.Move(temp, path);
         }
 
+        /// <summary>Keys from appsettings.json (S3.AccessKey + S3.SecretKey) if set, otherwise the encrypted SecretFile.</summary>
+        public static S3Credentials Resolve(AppSettings settings, out string source)
+        {
+            if (settings.S3.HasKeysInSettings)
+            {
+                source = "appsettings.json (S3.AccessKey / S3.SecretKey)";
+                return new S3Credentials { AccessKey = settings.S3.AccessKey.Trim(), SecretKey = settings.S3.SecretKey.Trim() };
+            }
+            string path = settings.ResolvePath(settings.S3.SecretFile);
+            source = path + " (encrypted)";
+            return Load(path);
+        }
+
         public static S3Credentials Load(string path)
         {
             if (!File.Exists(path))
-                throw new FileNotFoundException("S3 secret file not found. Run: DwsImageSync.exe set-secret --from-file <SecretKey.txt>", path);
+                throw new FileNotFoundException("S3 key not found: fill in S3.AccessKey and S3.SecretKey in appsettings.json, or run DwsImageSync.exe set-secret --from-file <SecretKey.txt>", path);
             byte[] clear = ProtectedData.Unprotect(File.ReadAllBytes(path), Entropy, DataProtectionScope.LocalMachine);
             try
             {

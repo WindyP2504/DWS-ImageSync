@@ -137,6 +137,14 @@ namespace DwsImageSync.Tests
             s.Devices["192.168.100.31"].Name = "DWSA2";
             Assert.Equal("IP-10-0-0-9", s.DeviceFor("10.0.0.9").Name, "unknown device name");
             Assert.Equal("https://s3-north1.viettelidc.com.vn/kv2-images-test", s.S3.LinkBase(), "default link base");
+            Assert.True(s.S3.AccessKey == "" && s.S3.SecretKey == "", "committed config carries no S3 key");
+
+            s.S3.AccessKey = "ONLY-ACCESS";
+            bool halfKey = false;
+            try { s.Validate(); }
+            catch (InvalidOperationException ex) { halfKey = ex.Message.Contains("S3.AccessKey and S3.SecretKey"); }
+            Assert.True(halfKey, "access key without secret key rejected");
+            s.S3.AccessKey = "";
 
             s.Upload.BackfillWindow = "bad";
             bool threw = false;
@@ -161,6 +169,18 @@ namespace DwsImageSync.Tests
                 SecretStore.Save(stored, c);
                 Assert.True(!File.ReadAllText(stored).Contains("SECRET456"), "secret is not stored in clear text");
                 Assert.Equal("SECRET456", SecretStore.Load(stored).SecretKey, "DPAPI round trip");
+
+                var settings = new AppSettings { BaseDirectory = dir };
+                settings.Normalize();
+                settings.S3.SecretFile = "s3-secret.dat";
+                string source;
+                Assert.Equal("ACCESS123", SecretStore.Resolve(settings, out source).AccessKey, "empty json keys -> secret file");
+                Assert.True(source.Contains("encrypted"), "source names the secret file");
+                settings.S3.AccessKey = "JSONACCESS";
+                settings.S3.SecretKey = " JSONSECRET ";
+                S3Credentials fromJson = SecretStore.Resolve(settings, out source);
+                Assert.True(fromJson.AccessKey == "JSONACCESS" && fromJson.SecretKey == "JSONSECRET", "json keys win, trimmed");
+                Assert.True(source.Contains("appsettings.json"), "source names appsettings.json");
             }
             finally
             {

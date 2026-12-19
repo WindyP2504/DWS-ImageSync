@@ -124,7 +124,9 @@ Install: scripts\Install-Service.ps1 (as Administrator).";
 
             try
             {
-                S3Credentials credentials = SecretStore.Load(settings.ResolvePath(settings.S3.SecretFile));
+                string keySource;
+                S3Credentials credentials = SecretStore.Resolve(settings, out keySource);
+                Pass("S3 key from " + keySource);
                 using (var store = new S3ObjectStore(settings.S3, credentials))
                 {
                     store.CheckAccess(CancellationToken.None);

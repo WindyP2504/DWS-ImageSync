@@ -28,9 +28,6 @@ if (Get-Service -Name $serviceName -ErrorAction SilentlyContinue) {
     throw "Service $serviceName already exists. Run Uninstall-Service.ps1 first."
 }
 
-$logDirectory = Join-Path $applicationDirectory 'logs'
-New-Item -ItemType Directory -Path $logDirectory -Force | Out-Null
-
 $parameters = @{
     Name           = $serviceName
     BinaryPathName = '"' + $executablePath + '"'
@@ -40,8 +37,9 @@ $parameters = @{
 }
 if ($null -ne $Credential) {
     $parameters.Credential = $Credential
-    & icacls.exe $logDirectory '/grant' ($Credential.UserName + ':(OI)(CI)M') | Out-Null
-    if ($LASTEXITCODE -ne 0) { throw 'Unable to grant write access to the logs directory.' }
+    # Log files DwsImageSync-yyyy-MM-dd.txt are written next to the exe.
+    & icacls.exe $applicationDirectory '/grant' ($Credential.UserName + ':(OI)(CI)M') | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw 'Unable to grant write access to the program folder (log files).' }
 }
 New-Service @parameters | Out-Null
 

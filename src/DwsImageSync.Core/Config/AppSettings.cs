@@ -315,7 +315,8 @@ namespace DwsImageSync
 
     public sealed class LogSettings
     {
-        public string Folder { get; set; } = "logs";
+        /// <summary>Empty = the folder of appsettings.json / the exe.</summary>
+        public string Folder { get; set; } = "";
         public int RetentionDays { get; set; } = 30;
         public int SummaryIntervalSeconds { get; set; } = 60;
     }

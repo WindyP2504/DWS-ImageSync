@@ -81,7 +81,7 @@ Task `DwsImageSync` chạy `DwsImageSync.exe console` bằng SYSTEM, không cầ
 Start-ScheduledTask DwsImageSync
 ```
 ```powershell
-Get-Content C:\DwsImageSync\logs\$(Get-Date -Format yyyy-MM-dd).log -Wait -Tail 50
+Get-Content C:\DwsImageSync\DwsImageSync-$(Get-Date -Format yyyy-MM-dd).txt -Wait -Tail 50
 ```
 - Mỗi ảnh: `UPLOAD` → `WMS` → `ARCHIVE`. Mỗi phút một dòng `SUMMARY` (hàng chờ, tốc độ, số file còn trên đĩa). Lỗi có `WARN` / `ERROR`.
 - Trạng thái task: `Get-ScheduledTask DwsImageSync | Get-ScheduledTaskInfo`. Hàng chờ và lỗi trong DB: `sql\status.sql`.
@@ -91,7 +91,7 @@ Get-Content C:\DwsImageSync\logs\$(Get-Date -Format yyyy-MM-dd).log -Wait -Tail 
 
 ## Theo dõi
 
-- Log: `logs\yyyy-MM-dd.log` (giữ `Log.RetentionDays` ngày). Mỗi phút một dòng `SUMMARY`:
+- Log: `DwsImageSync-yyyy-MM-dd.txt` cạnh `DwsImageSync.exe` (mỗi ngày một file, giữ `Log.RetentionDays` ngày; đổi chỗ bằng `Log.Folder`). Mỗi phút một dòng `SUMMARY`:
   `realtime waiting 0 | backfill waiting 200 (150 MB) | uploaded 85 in 60s (1.2 MB/s) | on disk 312450 files / 248 GB, ETA ~2d9h | ...`
 - SQL: `sql/status.sql` (hàng đợi theo trạng thái, số upload theo ngày, lỗi gần nhất, tra link theo barcode).
 
@@ -179,4 +179,4 @@ Mỗi ảnh đã upload của kiện đã ghép (`MatchKind = 1`) tạo một l�
 - Thành công khi HTTP 2xx và (nếu body có `flag`) `flag = "1"`. Lỗi / timeout / flag khác 1 → thử lại theo backoff, ghi `LastError`.
 - Không gửi: ảnh Unmatched/Corrupt, kiện NoRead (`Wms.SkipBarcodes`), ảnh backfill (trừ khi `Wms.SendBackfill`).
 - `DwsImageSync.exe check` chỉ thử mở kết nối TCP tới WSS, không POST dữ liệu.
-- Log request/response nằm trong `logs/yyyy-MM-dd.log`, nhãn `WMS`.
+- Log request/response nằm trong `DwsImageSync-yyyy-MM-dd.txt`, nhãn `WMS`.

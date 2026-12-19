@@ -11,6 +11,7 @@ TestResults/
 # Runtime output
 **/logs/
 *.log
+DwsImageSync-????-??-??.txt
 reports/
 dry-run-*.csv
 

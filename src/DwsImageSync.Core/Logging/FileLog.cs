@@ -13,9 +13,12 @@ namespace DwsImageSync
         void Error(string area, string message, Exception ex = null);
     }
 
-    /// <summary>Daily text log: logs/yyyy-MM-dd.log, optional console echo, old files removed.</summary>
+    /// <summary>Daily text log: DwsImageSync-yyyy-MM-dd.txt (next to the exe by default), optional console echo, old files removed.</summary>
     public sealed class FileLog : ILog
     {
+        public const string FilePrefix = "DwsImageSync-";
+        public const string FileExtension = ".txt";
+
         private readonly object sync = new object();
         private readonly string folder;
         private readonly int retentionDays;
@@ -52,7 +55,7 @@ namespace DwsImageSync
                         currentDay = now.Date;
                         DeleteOldFiles(now.Date);
                     }
-                    File.AppendAllText(Path.Combine(folder, now.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) + ".log"),
+                    File.AppendAllText(PathFor(now),
                         text + Environment.NewLine + (ex != null && level == "ERROR" ? ex + Environment.NewLine : string.Empty),
                         Encoding.UTF8);
                 }
@@ -75,14 +78,20 @@ namespace DwsImageSync
             }
         }
 
+        public string PathFor(DateTime day)
+        {
+            return Path.Combine(folder, FilePrefix + day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) + FileExtension);
+        }
+
         private void DeleteOldFiles(DateTime today)
         {
             try
             {
-                foreach (string file in Directory.GetFiles(folder, "????-??-??.log"))
+                // Only our own daily files: the folder is usually the program folder.
+                foreach (string file in Directory.GetFiles(folder, FilePrefix + "????-??-??" + FileExtension))
                 {
                     DateTime day;
-                    if (DateTime.TryParseExact(Path.GetFileNameWithoutExtension(file), "yyyy-MM-dd",
+                    if (DateTime.TryParseExact(Path.GetFileNameWithoutExtension(file).Substring(FilePrefix.Length), "yyyy-MM-dd",
                             CultureInfo.InvariantCulture, DateTimeStyles.None, out day) &&
                         day < today.AddDays(-retentionDays))
                     {

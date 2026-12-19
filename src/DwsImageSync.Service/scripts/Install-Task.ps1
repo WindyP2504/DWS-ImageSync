@@ -48,13 +48,12 @@ $settings = New-ScheduledTaskSettingsSet `
     -RestartInterval (New-TimeSpan -Minutes 1)
 
 $description = 'DWS-ImageSync: uploads DWS images to S3, sends them to WSS, moves finished parcels to WCS_TRACK_HIS. Log: ' +
-    (Join-Path $applicationDirectory 'logs')
+    (Join-Path $applicationDirectory 'DwsImageSync-yyyy-MM-dd.txt')
 
 if ($null -ne $Credential) {
-    $logDirectory = Join-Path $applicationDirectory 'logs'
-    New-Item -ItemType Directory -Path $logDirectory -Force | Out-Null
-    & icacls.exe $logDirectory '/grant' ($Credential.UserName + ':(OI)(CI)M') | Out-Null
-    if ($LASTEXITCODE -ne 0) { throw 'Unable to grant write access to the logs directory.' }
+    # Log files DwsImageSync-yyyy-MM-dd.txt are written next to the exe.
+    & icacls.exe $applicationDirectory '/grant' ($Credential.UserName + ':(OI)(CI)M') | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw 'Unable to grant write access to the program folder (log files).' }
     Register-ScheduledTask -TaskName $taskName -Description $description -Action $action `
         -Trigger $atStartup, $watchdog -Settings $settings -RunLevel Highest `
         -User $Credential.UserName -Password $Credential.GetNetworkCredential().Password | Out-Null

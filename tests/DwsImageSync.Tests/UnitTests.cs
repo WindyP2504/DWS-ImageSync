@@ -153,6 +153,34 @@ namespace DwsImageSync.Tests
             Assert.True(threw, "invalid settings rejected");
         }
 
+        public static void DailyLogFile()
+        {
+            string dir = TempDir();
+            try
+            {
+                string old = Path.Combine(dir, "DwsImageSync-2000-01-01.txt");
+                string other = Path.Combine(dir, "2000-01-01.txt");
+                string notes = Path.Combine(dir, "notes.txt");
+                foreach (string f in new[] { old, other, notes }) File.WriteAllText(f, "x");
+
+                var log = new FileLog(dir, 30, false);
+                log.Info("TEST", "hello");
+                string today = log.PathFor(DateTime.Now);
+                Assert.Equal("DwsImageSync-" + DateTime.Now.ToString("yyyy-MM-dd") + ".txt", Path.GetFileName(today), "daily .txt name");
+                Assert.True(File.ReadAllText(today).Contains("[TEST] hello"), "line written");
+                Assert.True(!File.Exists(old), "own log older than retention removed");
+                Assert.True(File.Exists(other) && File.Exists(notes), "other files in the folder kept");
+
+                var settings = new AppSettings { BaseDirectory = dir };
+                settings.Normalize();
+                Assert.Equal(dir.TrimEnd('\\'), settings.ResolvePath(settings.Log.Folder).TrimEnd('\\'), "default log folder = exe/config folder");
+            }
+            finally
+            {
+                Directory.Delete(dir, true);
+            }
+        }
+
         public static void ViettelSecretFile()
         {
             string dir = TempDir();
